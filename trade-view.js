@@ -36,7 +36,7 @@ export function tradeHoldings(s,me,plan){
     fixed.give!==undefined?groupOf(me,fixed.give)?.color:null];
   const ordered=p=>[...p.sets].sort((a,b)=>Number(affected.includes(b.color))-Number(affected.includes(a.color))||Number(canTake(b,mode))-Number(canTake(a,mode)));
   const names=p=>p===me?t('Your districts','你的街区'):t(p.name+'’s districts',p.name+'的街区');
-  const row=p=>'<div class="holding-row"><div class="holding-owner"><strong>'+esc(names(p))+'</strong><small>'+score(p)+'/'+s.rules.goal+' '+t('sets','套')+'</small></div><div>'+(
+  const row=p=>'<div class="holding-row"><div class="holding-owner"><strong>'+esc(names(p))+'</strong><small>'+score(p,s.rules)+'/'+s.rules.goal+' '+t('sets','套')+'</small></div><div>'+(
     p.sets.length?badges(p,ordered(p)):t('No deeds','暂无地契'))+'</div></div>';
   const inventory=p=>'<section><b>'+esc(names(p))+'</b>'+(p.sets.length?ordered(p).map(g=>
     '<div class="ledger-group">'+badge(p,g)+'<span>'+t('Rent ','租金 ')+'Ⓜ '+rent(g)+'</span><small>'+esc([...g.cards,...g.build].map(id=>deedLabel(id,g.color)).join(' · '))+'</small></div>').join(''):'<small>'+t('No deeds','暂无地契')+'</small>')+'</section>';
@@ -75,8 +75,8 @@ export function districtChanges(s,viewer,source,other,next,colors){
     });
     return '<td>'+text.join('')+'</td>';
   };
-  const scores=parties.filter(({p,after})=>score(p)!==score(after)).map(({p,after})=>
-    esc(owner(p,viewer))+' · '+t('sets ','成套 ')+delta(score(p),score(after))+'/'+s.rules.goal);
+  const scores=parties.filter(({p,after})=>score(p,s.rules)!==score(after,s.rules)).map(({p,after})=>
+    esc(owner(p,viewer))+' · '+t('sets ','成套 ')+delta(score(p,s.rules),score(after,s.rules))+'/'+s.rules.goal);
   return '<table class="district-changes"><thead><tr><th scope="col">'+t('District','街区')+'</th>'+parties.map(({p})=>'<th scope="col">'+esc(owner(p,viewer))+'</th>').join('')+'</tr></thead><tbody>'+
     [...new Set(colors)].map(color=>'<tr><th scope="row">'+dot(color)+esc(dName(color))+'</th>'+parties.map(({p,after})=>cell(p,after,color)).join('')+'</tr>').join('')+
     '</tbody></table>'+(!changed?'<small>'+t('Both players keep the same set progress and rent.','双方的成套进度和租金均保持原值。')+'</small>':'')+(scores.length?'<div class="trade-scores">'+scores.join(' · ')+'</div>':'');

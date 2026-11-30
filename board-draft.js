@@ -8,7 +8,7 @@ export function draftState(s,me,modal){
   const {mode,fixed,ready}=plan;
   const target=s.players.find(p=>p.id===fixed.target),marks=[];
   if((mode==='place'||mode==='move')&&ready){
-    const preview=placementPreview(me,ready.move);
+    const preview=placementPreview(me,ready.move,s.rules);
     for(const p of [preview.source,preview.destination].filter(Boolean))marks.push({
       owner:me.id,gid:p.gid,color:p.color,text:t('Preview ','预计 ')+groupName(me,p)+' '+p.current+'/'+p.required+' → '+p.after+'/'+p.required+' · Ⓜ'+p.nowRent+' → Ⓜ'+p.nextRent});
   }else{

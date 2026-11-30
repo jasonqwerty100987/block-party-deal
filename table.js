@@ -33,7 +33,7 @@ function summary(s,p,showPeak=false){
    const body=icon(name,14)+'<small>'+label+'</small><b>'+value+'</b>';
    return !showPeak&&name==='bank'?btn('bank-'+p.id,body,'bank-stat'):'<span data-stat="'+name+'" title="'+esc(label)+'">'+body+'</span>';
  };
- return stat('bank',t('Bank','银行'),balance(p))+stat('cards',t('Hand','手牌'),nHand(p))+stat('flag',t('Sets','成套'),score(p)+'/'+s.rules.goal)+(showPeak?stat('key',t('Top rent','最高租金'),money(Math.max(0,...p.sets.map(rent)))):'');
+ return stat('bank',t('Bank','银行'),balance(p))+stat('cards',t('Hand','手牌'),nHand(p))+stat('flag',t('Sets','成套'),score(p,s.rules)+'/'+s.rules.goal)+(showPeak?stat('key',t('Top rent','最高租金'),money(Math.max(0,...p.sets.map(rent)))):'');
 }
 function shortcut(s,p,i,focus,online){
  const selected=p.id===focus.selected,status=playerStatus(s,p,online);
@@ -126,7 +126,9 @@ export function districtDetail(s,p,g,me,focused=false){
 }
 export function seatDetails(s,p,me,host,online){
  const deeds=[...p.sets].sort(districtPriority).map(g=>districtDetail(s,p,g,me)).join('');
- return '<p class="detail-summary">'+(p.bot?icon('bot',16)+' AI · '+difficultyName(p.difficulty)+'　':'')+icon('cards',16)+' '+t('Hand','手牌')+' '+nHand(p)+'　'+icon('flag',16)+' '+t('Sets','成套')+' '+score(p)+'/'+s.rules.goal+'</p>'+
+ const sets=score(p,s.rules),built=p.sets.filter(full).length;
+ const repeated=built>sets?'<p>'+t(built+' complete sets across '+sets+' building types. This room counts each type once.','共 '+built+' 套完整建筑，涵盖 '+sets+' 种。本桌每种建筑只算一套。')+'</p>':'';
+ return '<p class="detail-summary">'+(p.bot?icon('bot',16)+' AI · '+difficultyName(p.difficulty)+'　':'')+icon('cards',16)+' '+t('Hand','手牌')+' '+nHand(p)+'　'+icon('flag',16)+' '+t('Sets','成套')+' '+sets+'/'+s.rules.goal+'</p>'+repeated+
  '<h3>'+t('Bank','银行')+' <em>'+(hidden(p)?t('Private','保密'):money(total(p.bank)))+'</em></h3>'+bankDetails(p)+
  '<h3>'+t('Property groups','地产组')+' <em>'+p.sets.length+'</em></h3>'+(deeds||'<p>'+t('No deeds on the table yet.','尚未放置地契。')+'</p>')+
  (host&&!p.bot&&!online.has(p.id)&&s.phase==='play'?btn('sub-'+p.id,icon('bot')+t('Let Milo cover this seat','请米洛代打'),'text-btn'):'');

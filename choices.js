@@ -11,7 +11,7 @@ const chip=(tone,text,symbol='')=>'<span class="choice-chip" style="--tone:'+ton
 const districtChip=color=>chip(districts[color][2],dName(color));
 const playerChip=(s,p)=>chip(colors[s.players.indexOf(p)%colors.length],p.name,'user');
 const groupLabel=(owner,g)=>groupName(owner,g)+' '+g.cards.length+'/'+districts[g.color][3].length;
-const scoreLine=(p,after,goal)=>esc(p.name)+' '+t('sets','成套')+' '+score(p)+' → '+score(after)+'/'+goal;
+const scoreLine=(p,after,rules)=>esc(p.name)+' '+t('sets','成套')+' '+score(p,rules)+' → '+score(after,rules)+'/'+rules.goal;
 const tag=reason=>({
   win:t('Recommended · wins now','推荐 · 可直接获胜'),winIf:t('Recommended · wins if accepted','推荐 · 成交即可获胜'),
   complete:t('Recommended · completes a color','推荐 · 可新增成套'),completeIf:t('Recommended · completes a color if accepted','推荐 · 成交可新增成套'),
@@ -34,11 +34,11 @@ function placementRow(me,c,label){
    '<span>'+t('Rent','每次地租')+' '+M(c.nowRent)+' → <b>'+M(c.nextRent)+'</b></span></div>';
 }
 function placementResult(s,me,move){
- const d=placementPreview(me,move),to=d.destination;
+ const d=placementPreview(me,move,s.rules),to=d.destination;
  return '<div class="placement-preview"><h3>'+t('If played','预计变化')+'</h3>'+
    (d.source?placementRow(me,d.source,t('Move out','移出')):'<p class="placement-source">'+t('From your hand','来自你的手牌')+' · '+esc(title(move[1]))+'</p>')+
    placementRow(me,to,d.source?t('Move in','移入'):t('Lay in','铺入'))+
-   '<p>'+t('Your complete colors','你的完整色组')+' <b>'+d.beforeSets+' → '+d.afterSets+'</b> / '+s.rules.goal+'</p></div>';
+   '<p>'+t('Your complete sets','你的成套数')+' <b>'+d.beforeSets+' → '+d.afterSets+'</b> / '+s.rules.goal+'</p></div>';
 }
 function preview(s,me,m,opened){
  const [k,id,a,b,n,amount]=m,style=types[category(id)],g=me.sets.find(g=>g.gid===a);
@@ -100,7 +100,7 @@ function describePick(s,me,key,o){
  if(key==='target'){
    const p=by(s,kind==='rent'?b:a);
    if(!p)return {label:t('All opponents','所有对手'),sub:t('Each pays','每人应付')+' '+M(o.move[5]),tone:'#d6b976',art:icon('people',38),corner:''};
-   return {label:p.name,...(isTrade(kind)?{extra:targetHoldings(p,kind)}:{sub:t('Bank ','银行 ')+(p.bank===null?t('private','保密'):M(valueOf(p.bank)))}),art:'<span class="player-monogram">'+esc(Array.from(p.name)[0])+'</span>',tone:colors[s.players.indexOf(p)],corner:score(p)+'/'+s.rules.goal+' '+t('sets','套')};
+   return {label:p.name,...(isTrade(kind)?{extra:targetHoldings(p,kind)}:{sub:t('Bank ','银行 ')+(p.bank===null?t('private','保密'):M(valueOf(p.bank)))}),art:'<span class="player-monogram">'+esc(Array.from(p.name)[0])+'</span>',tone:colors[s.players.indexOf(p)],corner:score(p,s.rules)+'/'+s.rules.goal+' '+t('sets','套')};
  }
  if(key==='take'||key==='give'){
    const asset=key==='take'?b:n,owner=key==='take'?by(s,a):me,g=groupOf(owner,asset);
@@ -118,10 +118,10 @@ function describePick(s,me,key,o){
      sub:t('Rent ','每次地租 ')+M(rent(group))+(building?' → '+M(rent(group)+(kind==='house'?houseRent:hotelRent)):'')+((building||key==='set')?' · '+improvements:''),
      corner:t('Current ','当前 ')+group.cards.length+'/'+districts[color][3].length};
  }
- const d=placementPreview(me,o.move),to=d.destination;
+ const d=placementPreview(me,o.move,s.rules),to=d.destination;
  return {label:groupName(me,to),tone,art,corner:t('Current ','当前 ')+unit(to.current,to.required),
    sub:t('If placed ','预计 ')+unit(to.after,to.required)+' · '+t('Rent ','地租 ')+M(to.nowRent)+' → '+M(to.nextRent),
-   extra:'<span class="pick-counterpart">'+esc(d.source?groupName(me,d.source):t('Hand','手牌'))+' → '+esc(groupName(me,to))+'</span>'+'<small>'+t('Sets ','完整色组 ')+d.beforeSets+' → '+d.afterSets+(status(to)?' · '+status(to):'')+'</small>'};
+   extra:'<span class="pick-counterpart">'+esc(d.source?groupName(me,d.source):t('Hand','手牌'))+' → '+esc(groupName(me,to))+'</span>'+'<small>'+t('Sets ','成套数 ')+d.beforeSets+' → '+d.afterSets+(status(to)?' · '+status(to):'')+'</small>'};
 }
 const modeIcons={bank:'bank',place:'blocks',move:'repeat',rent:'key',discard:'cards',no:'close',draw:'cards',house:'blocks',hotel:'blocks'};
 function modeName(mode,id){return mode==='bank'?verb('bank'):mode==='rent'?t('Charge rent','收租'):['place','move','discard','no'].includes(mode)?verb(mode):title(id);}
@@ -144,13 +144,13 @@ export function renderOptions(s,me,id,m,all,disabled,print,tip,tools){
    const renderPick=([value,o])=>paper({...describePick(s,me,active.key,o),key:active.key,value,chosen:active.chosen===value,best:preferred===value?tag(best.reason):null});
    let choices=[...active.choices],other=[];
    if(active.key==='district'&&cards[id].colors.length>2){
-     const ordered=orderedDestinations(me,active.choices);
+     const ordered=orderedDestinations(me,active.choices,s.rules);
      const cut=Math.max(3,ordered.filter(item=>item.view.destination.current>0).length);
      choices=ordered.slice(0,cut).map(item=>[item.value,item.option]);other=ordered.slice(cut).map(item=>[item.value,item.option]);
    }
    let source='';
    if(active.key==='district'&&choices.length){
-     const d=placementPreview(me,choices[0][1].move),cost=actionCost(s,plan.mode);
+     const d=placementPreview(me,choices[0][1].move,s.rules),cost=actionCost(s,plan.mode);
      source='<div class="pick-origin">'+(d.source?placementRow(me,d.source,t('Move from','移出来源')):t('Source · your hand','来源 · 你的手牌')+' · '+esc(title(id)))+
        '<small>'+t('Action cost ','行动消耗 ')+cost+'</small></div>';
    }
@@ -204,10 +204,10 @@ export function paymentMarkup(s,me,selected,disabled=false){
  const suggestion='<button type="button" data-do="suggest-pay" class="suggest-payment">'+icon('adjust',16)+t('Suggested payment','推荐组合')+' · '+M(valueOf(suggested))+(equal?' ✓':'')+'</button>';
  const balanceNote=sum>due?t('Overpay ','多付 ')+M(sum-due)+t(' · no change',' · 不找零'):sum<due?t('Still owed ','尚差 ')+M(due-sum):t('Exact payment','金额刚好');
  const tip=!ok&&sum>=due?t('Remove redundant cards.','请退回多选的牌。'):total<due?t('All available assets settle the debt.','交付全部可付资产后结清。'):balanceNote;
- const propertyColors=selected.map(id=>groupOf(me,id)?.color).filter(Boolean),setLoss=score(me)-score(next.other);
+ const propertyColors=selected.map(id=>groupOf(me,id)?.color).filter(Boolean),setLoss=score(me,s.rules)-score(next.other,s.rules);
  const detached=me.sets.flatMap(g=>g.build).filter(id=>next.other.bank.includes(id));
  const detachment=detached.length?'<p>'+esc(detached.map(title).join(' + '))+' → '+t('your bank','你的银行')+'</p>':'';
- const stats='<details class="pick-details payment-impact" data-ledger="payment"><summary>'+t('After payment','付款后')+' · '+t('Your bank','我的银行')+' '+balance+(setLoss>0?' · '+t('Sets lost ','失去成套 ')+setLoss:'')+'</summary>'+(propertyColors.length?districtChanges(s,me.id,receiver,me,next,propertyColors):'<p>'+scoreLine(me,next.other,s.rules.goal)+' · '+scoreLine(receiver,next.source,s.rules.goal)+'</p>')+detachment+'</details>';
+ const stats='<details class="pick-details payment-impact" data-ledger="payment"><summary>'+t('After payment','付款后')+' · '+t('Your bank','我的银行')+' '+balance+(setLoss>0?' · '+t('Sets lost ','失去成套 ')+setLoss:'')+'</summary>'+(propertyColors.length?districtChanges(s,me.id,receiver,me,next,propertyColors):'<p>'+scoreLine(me,next.other,s.rules)+' · '+scoreLine(receiver,next.source,s.rules)+'</p>')+detachment+'</details>';
  const other=s.moves.some(m=>m[0]==='no')?'<button type="button" class="other-response" data-do="react">'+t('Other responses','其他回应')+'</button>':'';
  return meter+'<div class="pay-tools">'+suggestion+other+'</div><small class="pay-reason">'+t('Least overpayment, then protect your properties.','优先少多付，同额时优先保留地产。')+'</small>'+assetSpread(all.filter(id=>me.bank.includes(id)),true)+assetSpread(all.filter(id=>!me.bank.includes(id)),false)+stats+
    footer(t('Pay ','支付 ')+M(sum),'data-do="submitPay" '+(ok&&!disabled?'':'disabled'),'<span role="status">'+selected.length+t(' selected',' 张已选')+' · '+tip+'</span>');

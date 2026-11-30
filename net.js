@@ -1,4 +1,4 @@
-import {room,player,view,act,start,rulesFrom,botMove,botDifficulty,finishExhaustedTurn,historyPage} from './game.js';
+import {room,player,view,act,start,rulesFrom,botMove,botDifficulty,checkTurnWin,finishExhaustedTurn,historyPage} from './game.js';
 
 const sessionKey='blockparty.session.v1';
 const saved=()=>{try{return JSON.parse(sessionStorage.getItem(sessionKey));}catch{return null;}};
@@ -25,7 +25,7 @@ export class Table {
     if(this.host){
       this.state=restore?.state||room(this.id,this.name,rules);
       this.state.rules=rulesFrom(this.state.rules);
-      if(restore&&finishExhaustedTurn(this.state))this.state.rev++;
+      if(restore&&(checkTurnWin(this.state)||finishExhaustedTurn(this.state)))this.state.rev++;
       if(this.solo&&!restore){this.state.players.push(player('bot','Milo',true,difficulty));start(this.state);}
       if(mode==='host'&&!restore&&difficulty)this.state.players.push(aiSeat(this.state.players,difficulty));
       this.online.add(this.id);
@@ -106,6 +106,8 @@ export class Table {
         if(m.history){if(this.conn===conn&&this.historyPending?.id===m.request)this.historyPending.finish(m.history);return;}
         if(m.error){if(!ready)fail(Error(m.error));else if(m.error==='removed'||m.error==='closed'){this.shutdown(false);this.notice(m.error);}else{this.busy=false;this.notice(m.error);}return;}
         if(!m.state||this.closed||this.conn!==conn)return;
+        // A still-running older host enforces distinct colors. Match its authoritative count.
+        m.state.rules.repeatSets??=false;
         if(m.activityDelta&&this.snapshot?.activity?.match===m.state.activity.match){
           const rows=new Map(this.snapshot.activity.recent.map(r=>[r.id,r]));
           for(const row of m.state.activity.recent)rows.set(row.id,row);

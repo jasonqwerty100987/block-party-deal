@@ -1,6 +1,6 @@
-import {districts,full} from './game.js';
+import {districts,full,groupsForGoal} from './game.js';
 import {districtLandmarks} from './card-marks.js';
-import {dName,esc,t} from './ui.js';
+import {groupName,esc,t} from './ui.js';
 
 const trophy = `<svg class="victory-trophy" viewBox="0 0 264 220" fill="none" aria-hidden="true" focusable="false">
   <defs>
@@ -41,8 +41,9 @@ const trophy = `<svg class="victory-trophy" viewBox="0 0 264 220" fill="none" ar
   </g>
 </svg>`;
 
-function districtSeal(color){
-  return `<li style="--district:${districts[color][2]}"><span class="victory-seal" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${districtLandmarks[color]}</svg></span>${esc(dName(color))}</li>`;
+function districtSeal(winner,group){
+  const color=group.color;
+  return `<li style="--district:${districts[color][2]}"><span class="victory-seal" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${districtLandmarks[color]}</svg></span>${esc(groupName(winner,group))}</li>`;
 }
 
 export function victoryMarkup(s,viewerId){
@@ -50,9 +51,9 @@ export function victoryMarkup(s,viewerId){
   if(!winner)return '';
   const own=winner.id===viewerId;
   const name='<bdi>'+esc(winner.name)+'</bdi>';
-  const colors=[...new Set(winner.sets.filter(full).map(group=>group.color))];
+  const sets=groupsForGoal(winner,s.rules).filter(full);
   const goal=s.rules.goal;
-  const target=t('Goal · '+goal+(goal===1?' color':' colors'),'目标 '+goal+' 种颜色');
+  const target=s.rules.repeatSets===false?t('Distinct buildings · '+goal,'不同建筑 '+goal+' 种'):t('Goal · '+goal+(goal===1?' set':' sets'),'目标 '+goal+' 套');
   const title=own?t('You won!','你赢了！'):name+t(' wins!',' 获胜！');
   const round=t('Turn '+s.round,'第 '+s.round+' 回合');
   return `<section class="victory-paper">
@@ -60,8 +61,8 @@ export function victoryMarkup(s,viewerId){
     <div class="victory-result${!own&&Array.from(winner.name).length>12?' long-name':''}">
       <p class="victory-turn">${own?name+' · ':''}${round}</p>
       <h2 id="sheet-title" tabindex="-1">${title}</h2>
-      <div class="victory-rule"><strong>${t('Winning sets','获胜街区')}</strong><span>${target}</span></div>
-      <ul class="victory-districts">${colors.map(districtSeal).join('')}</ul>
+      <div class="victory-rule"><strong>${t('Winning sets','获胜套组')}</strong><span>${target}</span></div>
+      <ul class="victory-districts">${sets.map(group=>districtSeal(winner,group)).join('')}</ul>
       <button class="victory-return" type="button" data-do="cancel">${t('Back to the table','返回牌桌')}</button>
     </div>
   </section>`;

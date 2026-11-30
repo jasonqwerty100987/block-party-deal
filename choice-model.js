@@ -19,7 +19,7 @@ export function actionCost(s,k,boost=0){
   return !['pay','accept','pass','no','discard'].includes(k)&&s.rules.cost[key]?(k==='rent'?1+boost:1):0;
 }
 // put() always fills the first incomplete group of the chosen color.
-export function placementPreview(p,move){
+export function placementPreview(p,move,rules){
   const [kind,id,color]=move;
   const from=kind==='move'?groupOf(p,id):null;
   const to=p.sets.find(g=>g.color===color&&!full(g));
@@ -32,20 +32,21 @@ export function placementPreview(p,move){
       newGroup:!group,emptied:after===0,broken:current===required&&after<required,completed:current<required&&after===required};
   }
   const source=from?change(from,from.color,-1):null,destination=change(to,color,1);
-  const gained=destination.completed&&!p.sets.some(g=>g.color===color&&full(g));
-  const lost=source?.broken&&!p.sets.some(g=>g!==from&&g.color===from.color&&full(g));
-  const beforeSets=score(p);
+  const repeat=rules?.repeatSets!==false;
+  const gained=destination.completed&&(repeat||!p.sets.some(g=>g.color===color&&full(g)));
+  const lost=source?.broken&&(repeat||!p.sets.some(g=>g!==from&&g.color===from.color&&full(g)));
+  const beforeSets=score(p,rules);
   return {source,destination,beforeSets,afterSets:beforeSets+Number(gained)-Number(!!lost)};
 }
-export function orderedDestinations(me,choices){
-  return [...choices].map(([value,option])=>({value,option,view:placementPreview(me,option.move)}))
+export function orderedDestinations(me,choices,rules){
+  return [...choices].map(([value,option])=>({value,option,view:placementPreview(me,option.move,rules)}))
     .sort((a,b)=>Number(b.view.destination.completed)-Number(a.view.destination.completed)||
       b.view.destination.current-a.view.destination.current);
 }
 export function exchangePreview(s,me,m){
   const [effect,,target,card,offer]=m,other=s.players.find(p=>p.id===target);
   const next=previewTransfer(me,other,{effect,target:card,offer});
-  return {other,next,score:score(next.source),otherScore:score(next.other),rentChange:groupRent(next.source)-groupRent(me)};
+  return {other,next,score:score(next.source,s.rules),otherScore:score(next.other,s.rules),rentChange:groupRent(next.source)-groupRent(me)};
 }
 export function cardMoves(s,id){
   const doubler=cards[id].type==='double';
@@ -90,16 +91,16 @@ export function suggestedMove(s,me,options){
       rank=covered*100-(k==='rent'?n:0);
       if(covered)reason=hidden?'request':'coverage';
     }else if(k==='place'||k==='move'){
-      const d=placementPreview(me,o.move),to=d.destination,from=d.source;
+      const d=placementPreview(me,o.move,s.rules),to=d.destination,from=d.source;
       const change=d.afterSets-d.beforeSets;
       rank=change*1000+to.nextRent-to.nowRent+(from?from.nextRent-from.nowRent:0);
       reason=change>0?(d.afterSets>=s.rules.goal?'win':'complete'):rank>0?'rentGain':'';
     }else if(['steal','swap','breaker'].includes(k)){
       const d=exchangePreview(s,me,o.move);
-      rank=(d.score-score(me))*1000+d.rentChange;
-      rivalSets=d.otherScore-score(d.other);
+      rank=(d.score-score(me,s.rules))*1000+d.rentChange;
+      rivalSets=d.otherScore-score(d.other,s.rules);
       rivalRent=groupRent(d.next.other)-groupRent(d.other);
-      reason=d.score>score(me)?(d.score>=s.rules.goal?'winIf':'completeIf'):d.rentChange>0?'rentGainIf':'';
+      reason=d.score>score(me,s.rules)?(d.score>=s.rules.goal?'winIf':'completeIf'):d.rentChange>0?'rentGainIf':'';
     }else if(k==='house'||k==='hotel'){rank=rent(me.sets.find(g=>g.gid===a));reason='topStreet';}
     return {...o,rank,reason,rivalSets,rivalRent};
   }).sort(compare);

@@ -43,7 +43,7 @@ mixer.setVisible(!document.hidden);
 function observeAudio(s,needsPrompt){
  const prev=audioFrame,match=s.activity?.match??0,live=!game.lost;
  audioFrame={match,rev:s.rev,round:s.round,phase:s.phase,turn:s.turn,live};
- mixer.scene(live&&s.phase==='play',tableTension(s));
+ mixer.scene(live&&s.phase!=='won',tableTension(s));
  if(!live||s.phase==='lobby')return;
  const opening=(!prev?dealOnEntry:prev.live&&(prev.phase==='lobby'||prev.match!==match))&&s.phase==='play'&&s.round===1&&s.activity?.count===0;
  const next=prev?.live&&prev.match===match&&s.rev===prev.rev+1;
@@ -63,14 +63,17 @@ const message=k=>t(...(errors[k]||errors.network));
 function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('show');clearTimeout(timer);timer=setTimeout(()=>$('#toast').classList.remove('show'),3500);}
 function notice(k){if(game?.closed){game=null;close();render();}toast(message(k));}
 function header(){document.documentElement.lang=lang==='zh'?'zh-CN':'en';top.innerHTML='<div class="wrap top-row"><div class="brand">'+brand+'</div><div class="nav">'+btn('help',icon('book')+'<span>'+t('How to play','玩法指南')+'</span>','nav-btn')+smallButton('sound',mixer.audible?'sound':'mute',t('Sound settings','声音设置'))+btn('lang',icon('globe',17)+' '+t('中文','English'),'lang-btn')+'</div></div>';}
+function winRule(r){
+ return r.repeatSets===false?t('Complete '+r.goal+' different building types on your turn to win.','在自己的回合集齐 '+r.goal+' 种不同建筑的完整套组即获胜。'):t('Complete '+r.goal+' sets on your turn. Repeated buildings count.','在自己的回合集齐 '+r.goal+' 套即获胜，同种建筑可重复计套。');
+}
 const refSteps=()=>[
  ['cards','mint',t('Draw your hand','抽取手牌'),t('Start each turn by drawing cards.','每回合开始时，自动补充手牌。')],
  ['bank','sun',t('Make your moves','经营街区'),t('Play deeds, bank cash, or collect rent.','铺地契、存现金，也可以收租。')],
- ['blocks','clay',t('Complete your sets','集齐地产'),t('Finish different color sets to win.','集齐不同颜色的完整地产组即可获胜。')]
+ ['blocks','clay',t('Complete your sets','集齐地产'),winRule(state()?.rules||localRules)]
 ];
 function home(){
  const join=tab==='join',saved=Table.saved(),resume=saved&&(!invite||saved.code===invite);
- const rulesButton=btn('config',icon('adjust',16)+t('Rules','房规')+'<span>'+t(...(JSON.stringify(localRules)===JSON.stringify(defaults)?['Classic','经典']:['Custom','自定义']))+'</span>','setup-option');
+ const rulesButton=btn('config',icon('adjust',16)+t('Rules','房规')+'<span>'+t(...(JSON.stringify(localRules)===JSON.stringify(defaults)?['Default','默认']:['Custom','自定义']))+'</span>','setup-option');
  const aiButton=btn('room-ai',icon('bot',17)+t('AI seat','AI 对手')+'<span>'+(roomAI?difficultyName(roomAI):t('None','无'))+'</span>','setup-option','aria-haspopup="dialog"');
  const roomOptions='<div class="room-options">'+rulesButton+aiButton+'</div>';
  return '<section class="hero"><div class="felt-lines"></div><div class="hero-left"><div class="overline"><i></i>'+t('THE PROPERTY CARD GAME','地产交易卡牌游戏')+'<i></i></div><h1 lang="en">Block Party<span>.</span></h1><p class="hero-sub">'+t('Build a block. Collect the rent.','收集地契，把整条街收入囊中。')+'</p>'+showcase()+'<div class="game-meta"><span>'+icon('people',17)+t('2–5 players','2–5 人')+'</span><b>◆</b><span>'+icon('clock',16)+t('15–25 min','15–25 分钟')+'</span></div></div><section class="desk"><div class="desk-head"><span class="eyebrow"><i></i>'+t('GAME LOBBY','游戏大厅')+'</span><h2>'+t('Take a seat.','入座开局')+'</h2><p>'+t('Open a table or join your friends.','开一桌新局，或加入朋友的房间。')+'</p></div><div class="tabs" role="group">'+btn('host',icon('plus',16)+t('Create','创建房间'),join?'':'selected','aria-pressed="'+!join+'"')+btn('join',icon('key',16)+t('Join','加入房间'),join?'selected':'','aria-pressed="'+join+'"')+'</div><form id="entry"><label for="nick">'+t('Player name','玩家昵称')+'</label><div class="input-wrap">'+icon('user',18)+'<input id="nick" name="nickname" autocomplete="nickname" required maxlength="20" placeholder="'+t('Your name at the table','你在牌桌上的名字')+'" value="'+esc(name)+'"></div>'+(join?'<label for="code">'+t('Six-digit room code','六位房间号')+'</label><div class="input-wrap">'+icon('key',18)+'<input id="code" inputmode="numeric" pattern="[0-9]{6}" required maxlength="6" placeholder="000000" value="'+esc(code)+'"></div>':roomOptions)+(err?'<p class="err" role="alert">'+esc(err)+'</p>':'')+'<button class="primary full-width" '+(working?'disabled':'')+'>'+icon(join?'key':'plus',19)+(working?t('Connecting…','连接中…'):join?t('Join room','加入房间'):t('Create room','创建房间'))+'</button></form><div class="divider"><span>'+t('or','或')+'</span></div>'+btn('practice',icon('bot',18)+t('Quick 1v1','快速 1V1'),'practice quick-duel',working?'disabled':'')+(resume?btn('resume',icon('repeat',16)+t('Resume previous table','恢复上次牌局'),'text-btn'): '')+'</section></section><section class="quick"><h2>'+t('At a glance','玩法速览')+'</h2><div class="step-grid">'+refSteps().map(([ico,cl,h,b])=>'<article><span class="step-icon '+cl+'">'+icon(ico,25)+'</span><div><h3>'+h+'</h3><p>'+b+'</p></div></article>').join('')+'</div></section>';
@@ -134,7 +137,7 @@ function turnHeader(s){
  const response=q?(primary+(primary&&s.moves.length===1?'':btn('react',primary?t('Options','其他回应'):actNow?t('Respond','选择回应'):t('View request','查看要求'),primary||!actNow?'secondary':'gold'))):'';
  const rematch=won&&game.host?btn('start',icon('repeat',16)+t('Play again','再来一局'),'gold',s.players.every(p=>p.bot||game.online.has(p.id))?'':'disabled'):'';
  const controls=won?btn('victory',icon('trophy',16)+t('Results','战报'),'result-link')+rematch:q?response:!won&&my&&!s.ending?btn('end',icon('flag',16)+t('End turn','结束回合'),'gold',!actNow?'disabled':''):'';
- const note=game.lost?t('Reconnecting…','正在重连…'):won?t('Complete colors ','已成套色组 ')+score(s.players.find(p=>p.id===s.winner))+'/'+s.rules.goal:q?pendingText(q):s.ending?t('Discard to ','请弃至 ')+s.rules.hand+t(' cards',' 张手牌')+(my?' · '+t('Discard ','还需弃 ')+(me.hand.length-s.rules.hand)+t(' more',' 张'):''):pips+t('Actions left','剩余行动')+' <b>'+s.left+' / '+s.rules.actions+'</b>';
+ const note=game.lost?t('Reconnecting…','正在重连…'):won?t('Complete sets ','已成套 ')+score(s.players.find(p=>p.id===s.winner),s.rules)+'/'+s.rules.goal:q?pendingText(q):s.ending?t('Discard to ','请弃至 ')+s.rules.hand+t(' cards',' 张手牌')+(my?' · '+t('Discard ','还需弃 ')+(me.hand.length-s.rules.hand)+t(' more',' 张'):''):pips+t('Actions left','剩余行动')+' <b>'+s.left+' / '+s.rules.actions+'</b>';
  return '<div class="board-top '+(won?'victory':'')+'"><div class="turn-id"><span class="eyebrow light">'+(game.solo?'1V1 · '+difficultyName(s.players.find(p=>p.bot)?.difficulty):t('ROOM ','房间 ')+game.code)+' · '+t('TURN ','回合 ')+s.round+'</span><h1>'+showTitle+'</h1></div><p class="turn-note" data-disconnected="'+(game.lost?'true':'false')+'" role="status">'+note+'</p><div class="actions">'+controls+smallButton('tools','dots',t('Table menu','牌桌菜单'))+'</div></div>';
 }
 function renderHand(s,me){
@@ -287,7 +290,7 @@ function pendingText(q){
 function render(){
  header();const s=state();document.body.classList.toggle('at-table',!!s&&s.phase!=='lobby');app.className='wrap '+(s?'in-room':'');
  if(s&&s.phase!=='lobby')renderPlay(s);
- else{mixer.scene(false);reading=null;interrupted=null;parkedDraft=null;frameRev=null;frameMatch=null;app.querySelector('.hand')?._pager?.disconnect();for(const camera of Object.values(cameras))camera.dispose();cameras={};opponentFocus={};app.innerHTML=s?lobby(s):home();}
+ else{mixer.scene(!game?.lost);reading=null;interrupted=null;parkedDraft=null;frameRev=null;frameMatch=null;app.querySelector('.hand')?._pager?.disconnect();for(const camera of Object.values(cameras))camera.dispose();cameras={};opponentFocus={};app.innerHTML=s?lobby(s):home();}
  foot.innerHTML=s?'':'<div class="wrap footer-row"><span>'+icon('cards',17)+' Block Party <b>◆</b> '+t('Property Card Club','地产卡牌俱乐部')+'</span><span>'+t('A table for friends','朋友们的牌桌')+'</span></div>';
  if(s?.phase==='won'){
    const match=s.activity?.match??0;
@@ -301,15 +304,15 @@ function render(){
  }
  if(modal)drawModal();
 }
-const ruleLabels={draw:['Draw per turn','每回合抽牌'],empty:['Draw with empty hand','空手时抽牌'],start:['Opening hand','起手张数'],hand:['Hand limit','回合末手牌上限'],actions:['Actions per turn','每回合行动数'],goal:['Sets to win','获胜所需色组'],bank:['Bank a card','存入银行'],place:['Lay a deed','放置地契'],action:['Action cards','行动牌'],rent:['Rent cards','租金牌'],build:['Buildings','建筑牌'],move:['Change a deed’s color','更换地契色组'],money:['Money','现金牌'],deed:['Deeds','普通地契'],wild:['Flexible deeds','换色地契']};
+const ruleLabels={draw:['Draw per turn','每回合抽牌'],empty:['Draw with empty hand','空手时抽牌'],start:['Opening hand','起手张数'],hand:['Hand limit','回合末手牌上限'],actions:['Actions per turn','每回合行动数'],goal:['Sets to win','获胜所需套数'],bank:['Bank a card','存入银行'],place:['Lay a deed','放置地契'],action:['Action cards','行动牌'],rent:['Rent cards','租金牌'],build:['Buildings','建筑牌'],move:['Change a deed’s color','更换地契色组'],money:['Money','现金牌'],deed:['Deeds','普通地契'],wild:['Flexible deeds','换色地契']};
 function soundSettings(){
  const music=t('Background music','背景音乐'),effects=t('Card & action sounds','卡牌与行动音效');
  const controls=[['music',music],['effects',effects]].map(([key,label])=>{
    const value=Math.round(mixer[key]*100);
    return '<div class="mix-channel"><label for="mix-'+key+'">'+label+'</label><output for="mix-'+key+'">'+value+'%</output><input id="mix-'+key+'" data-volume="'+key+'" type="range" min="0" max="100" value="'+value+'" aria-valuetext="'+value+'%"'+(mixer.muted?' disabled':'')+'></div>';
  }).join('');
- const preview=!mixer.playing&&state()?.phase!=='won'?btn('audio-preview',icon(mixer.preview?'mute':'sound',16)+t(...(mixer.preview?['Stop preview','停止试听']:['Preview music','试听配乐'])),'secondary',mixer.muted||!mixer.music?'disabled':''):'';
- return '<div class="mix-panel"><div class="mix-master">'+btn('audio-mute',icon(mixer.muted?'mute':'sound',19)+t('Mute all','全部静音'),'secondary','aria-pressed="'+mixer.muted+'"')+preview+'</div>'+controls+'<p>'+t('The arrangement builds as sets fill up and rivals demand rent or challenge a deal.','成套在即、有人催租或出牌反制时，配乐的节奏层次会逐渐丰富。')+'</p></div>';
+ const musicSwitch=btn('audio-music',icon(mixer.musicEnabled?'sound':'mute',16)+(mixer.musicEnabled?t('Music on','音乐已开启'):t('Music off','音乐已关闭')),'secondary','aria-pressed="'+mixer.musicEnabled+'" '+(mixer.muted?'disabled':''));
+ return '<div class="mix-panel"><div class="mix-master">'+btn('audio-mute',icon(mixer.muted?'mute':'sound',19)+t('Mute all','全部静音'),'secondary','aria-pressed="'+mixer.muted+'"')+musicSwitch+'</div>'+controls+'<p>'+t('The arrangement builds as sets fill up and rivals demand rent or challenge a deal.','成套在即、有人催租或出牌反制时，配乐的节奏层次会逐渐丰富。')+'</p></div>';
 }
 function motionSettings(){
  const description=reducedMotion()?t('Reduced motion is active on this device.','这台设备当前使用精简动效。'):t('Full animation is active on this device.','这台设备当前使用完整动画。');
@@ -332,7 +335,6 @@ function markHand(m){
  next?.animate?.([{transform:'none'},{transform:lifted}],{duration:180,easing:'ease-out'});
 }
 function open(m){
- if(m.kind!=='sound'&&mixer.preview)mixer.setPreview(false);
  markHand(m);
  if(m.kind==='reaction'||m.kind==='payment')m.step=responseStep(state());
  modal=m;drawModal();
@@ -361,7 +363,6 @@ function dismiss(){
  (result?app.querySelector('[data-do="victory"]'):origin)?.focus({preventScroll:true});
 }
 function close(){
- if(mixer.preview)mixer.setPreview(false);
  markHand(null);modal=null;
  if(sheet.open&&typeof sheet.close==='function')sheet.close();
  else sheet.removeAttribute('open');
@@ -399,16 +400,18 @@ function drawModal(){
  }
  if(m.kind==='help'){h=t('How to play','玩法指南');
  body=refSteps().map(([ico,cl,title,desc])=>'<div class="help-step"><i class="step-icon '+cl+'">'+icon(ico)+'</i><div><h3>'+title+'</h3><p>'+desc+'</p></div></div>').join('')+
- '<p>'+t('Classic play starts with 5 cards. Draw 2 per turn (5 if empty), take up to 3 actions and discard down to 7. Complete 3 different colors on your turn to win.','经典局起手 5 张，每回合抽 2 张（空手抽 5 张），可行动 3 次。结束时保留最多 7 张手牌，在自己的回合集齐 3 种颜色的完整地产即获胜。')+'</p><p>'+t('Use free moves before your final action. The turn passes automatically after any payments, vetoes or required discards.','免费行动可在最后一次计费行动之前使用。付款、反制和必要的弃牌完成后，回合会自动交给下一位玩家。')+'</p><p>'+t('Pay from your bank or table. There is no change. If you cannot cover the bill, pay all assets with value. Veto cards can be countered.','用银行或桌面资产付款，多付不找零。若总资产不足，交出全部有面值的资产。拒绝牌可以被另一张拒绝牌反制。')+'</p><p>'+t('Table conventions: buildings on a broken set become bank funds, as do buildings given in payment. A flexible deed can change color only while its group has no buildings. House rules are visible throughout play.','本桌约定：地组拆散时，附属建筑转入银行。用建筑付款时也按现金入账。地契所在的街区没有建筑时，才能更换色组。对局中随时可以查看房规。')+'</p>';}
+ '<p>'+t('Default rules start with 5 cards. Draw 2 per turn (5 if empty), take up to 3 actions and discard down to 7.','默认起手 5 张，每回合抽 2 张（空手抽 5 张），可行动 3 次。结束时保留最多 7 张手牌。')+'</p><p>'+t('Use free moves before your final action. The turn passes automatically after any payments, vetoes or required discards.','免费行动可在最后一次计费行动之前使用。付款、反制和必要的弃牌完成后，回合会自动交给下一位玩家。')+'</p><p>'+t('Pay from your bank or table. There is no change. If you cannot cover the bill, pay all assets with value. Veto cards can be countered.','用银行或桌面资产付款，多付不找零。若总资产不足，交出全部有面值的资产。拒绝牌可以被另一张拒绝牌反制。')+'</p><p>'+t('Table conventions: buildings on a broken set become bank funds, as do buildings given in payment. A flexible deed can change color only while its group has no buildings. House rules are visible throughout play.','本桌约定：地组拆散时，附属建筑转入银行。用建筑付款时也按现金入账。地契所在的街区没有建筑时，才能更换色组。对局中随时可以查看房规。')+'</p>';}
  if(m.kind==='config'){
-  h=t('House rules','房间规则');const r=m.draft,lock=!m.edit;
+  h=t('House rules','房间规则');const lock=!m.edit,r=lock?(state()?.rules||m.draft):m.draft;
   const checks=(base,keys)=>'<div class="rule-tokens">'+keys.map(k=>'<label><input type="checkbox" data-rule="'+base+'.'+k+'" '+(r[base][k]?'checked':'')+' '+(lock?'disabled':'')+'><span><i>'+icon('check',13)+'</i>'+t(...ruleLabels[k])+'</span></label>').join('')+'</div>';
-  const privacy='<fieldset class="privacy rule-privacy"><legend>'+t('Bank visibility','银行可见范围')+'</legend>'+[true,false].map(v=>'<label><input type="radio" name="bankVisibility" data-public-bank="'+v+'" '+((r.publicBank!==false)===v?'checked':'')+' '+(lock?'disabled':'')+'><span>'+icon(v?'people':'user',22)+(v?t('Public at the table','全桌公开'):t('Owner only','仅本人可见'))+'<i>'+icon('check',13)+'</i></span></label>').join('')+'</fieldset>';
+  const rulePair=(key,title,options)=>'<fieldset class="privacy rule-privacy"><legend>'+title+'</legend>'+options.map(([value,symbol,label])=>'<label><input type="radio" name="'+key+'" data-rule="'+key+'" value="'+value+'" '+((r[key]!==false)===value?'checked':'')+' '+(lock?'disabled':'')+'><span>'+icon(symbol,22)+label+'<i>'+icon('check',13)+'</i></span></label>').join('')+'</fieldset>';
+  const sets=rulePair('repeatSets',t('Which complete sets count?','同种建筑如何计套？'),[[true,'blocks',t('Count every set','每套都算')],[false,'flag',t('Once per building type','每种只算一套')]]);
+  const privacy=rulePair('publicBank',t('Bank visibility','银行可见范围'),[[true,'people',t('Public at the table','全桌公开')],[false,'user',t('Owner only','仅本人可见')]]);
   const counters=Object.entries(limits).map(([k,[lo,hi]])=>{
     const label=t(...ruleLabels[k]),adjust=(direction,glyph)=>'<button type="button" data-do="rule-'+direction+'-'+k+'" aria-label="'+t(direction==='up'?'Increase ':'Decrease ',direction==='up'?'增加':'减少')+label+'" '+(lock?'disabled':'')+'>'+glyph+'</button>';
     return '<div class="rule-counter"><label for="rule-'+k+'">'+label+'</label><div>'+adjust('down','−')+'<input id="rule-'+k+'" type="number" data-rule="'+k+'" min="'+lo+'" max="'+hi+'" value="'+r[k]+'" '+(lock?'disabled':'')+'>'+adjust('up','+')+'</div></div>';
   }).join('');
-  body=privacy+'<div class="number-grid">'+counters+'</div><h3>'+t('Uses an action','消耗行动次数')+'</h3>'+checks('cost',costs)+'<h3>'+t('Allowed in the bank','允许存入银行')+'</h3>'+checks('bank',bankTypes)+'<p class="muted">'+t('Zero-value deeds cannot pay debts. Double-rent cards use the rent action setting.','零面值地契无法抵债。双倍租金牌跟随租金牌的行动计费设置。')+'</p>'+(lock?'':'<div class="actions">'+btn('resetRules',t('Reset to classic','恢复经典'),'secondary')+btn('saveRules',t('Save rules','保存规则'),'primary')+'</div>');
+  body=sets+'<div class="number-grid">'+counters+'</div>'+privacy+'<h3>'+t('Uses an action','消耗行动次数')+'</h3>'+checks('cost',costs)+'<h3>'+t('Allowed in the bank','允许存入银行')+'</h3>'+checks('bank',bankTypes)+'<p class="muted">'+t('Zero-value deeds cannot pay debts. Double-rent cards use the rent action setting.','零面值地契无法抵债。双倍租金牌跟随租金牌的行动计费设置。')+'</p>'+(lock?'':'<div class="actions">'+btn('resetRules',t('Reset to defaults','恢复默认'),'secondary')+btn('saveRules',t('Save rules','保存规则'),'primary')+'</div>');
  }
  if(m.kind==='qr'){h=t('Scan to join','扫码入座');body='<div class="invite-qr">'+(m.svg||t('Generating…','生成中…'))+'</div><div class="qr-code">'+esc(game.code)+'</div><p class="center-text">'+t('Scan with your phone camera.','使用手机相机扫描二维码。')+'</p>'+btn('copy',icon('copy',17)+t('Copy invite link','复制邀请链接'),'secondary full-width');}
  if(m.kind==='copy'){h=t('Invite link','邀请链接');body='<input id="manual-copy" readonly value="'+esc(copyValue)+'">';}
@@ -554,7 +557,7 @@ async function doIt(key,command){
  if(key==='lang'){switchLang();if(modal?.kind==='confirm'||modal?.kind==='endTurn')close();render();return;}
  if(key==='sound'){open({kind:'sound'});return;}
  if(key==='audio-mute'){mixer.setMuted(!mixer.muted);header();drawModal();sheet.querySelector('[data-do="audio-mute"]')?.focus();return;}
- if(key==='audio-preview'){mixer.setPreview(!mixer.preview);drawModal();sheet.querySelector('[data-do="audio-preview"]')?.focus();return;}
+ if(key==='audio-music'){mixer.setMusicEnabled(!mixer.musicEnabled);header();drawModal();sheet.querySelector('[data-do="audio-music"]')?.focus();return;}
  if(key==='help'){open({kind:'help'});return;}
  if(key==='cancel'){dismiss();return;}
  if(key==='confirm'){const run=modal.run;close();run();return;}
@@ -655,11 +658,9 @@ document.addEventListener('input',e=>{const el=e.target;if(el.id==='nick')name=e
  if(el.dataset.volume){
    mixer.setVolume(el.dataset.volume,el.valueAsNumber/100);
    const value=el.value+'%';el.previousElementSibling.textContent=value;el.setAttribute('aria-valuetext',value);
-   const preview=sheet.querySelector('[data-do="audio-preview"]');if(preview)preview.disabled=mixer.muted||!mixer.music;
    sheet._markup=null;header();
  }
- if(el.hasAttribute('data-public-bank')&&el.checked)modal.draft.publicBank=el.dataset.publicBank==='true';
- if(el.dataset.rule){const [k,v]=el.dataset.rule.split('.');if(v)modal.draft[k][v]=el.checked;else modal.draft[k]=el.valueAsNumber;}
+ if(el.dataset.rule){const [k,v]=el.dataset.rule.split('.');if(v)modal.draft[k][v]=el.checked;else if(el.type==='radio'){if(el.checked)modal.draft[k]=el.value==='true';}else modal.draft[k]=el.valueAsNumber;}
 });
 sheet.addEventListener('change',e=>{if(e.target.dataset.volume==='effects')mixer.cue([{kind:'bank'}]);});
 sheet.addEventListener('keydown',e=>{

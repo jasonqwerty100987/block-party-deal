@@ -1,18 +1,13 @@
-import {districts} from './game.js';
+import {districts,groupsForGoal} from './game.js';
 import {beatSeconds,scheduleScoreStep} from './score.js';
 import {playCardSounds} from './card-sounds.js';
 
-// Each color can count once towards the room's victory condition.
 export function tableTension(s){
   if(!s||s.phase!=='play')return 0;
   const goal=s.rules.goal;
   const progress=s.players.map(player=>{
-    const colors=new Map();
-    for(const group of player.sets){
-      const size=districts[group.color][3].length;
-      colors.set(group.color,Math.max(colors.get(group.color)||0,Math.min(1,group.cards.length/size)));
-    }
-    return [...colors.values()].sort((a,b)=>b-a).slice(0,goal).reduce((sum,n)=>sum+n,0)/goal;
+    const fractions=groupsForGoal(player,s.rules).map(group=>Math.min(1,group.cards.length/districts[group.color][3].length));
+    return fractions.sort((a,b)=>b-a).slice(0,goal).reduce((sum,n)=>sum+n,0)/goal;
   }).sort((a,b)=>b-a);
   const request=s.pending;
   let stakes=0;
@@ -46,16 +41,17 @@ export class TableAudio{
     try{previous=storage.getItem('bp-sound');saved=JSON.parse(storage.getItem('bp-mix'))||{};}catch{}
     const volume=(key,initial)=>typeof saved[key]==='number'&&Number.isFinite(saved[key])?clamp(saved[key]):initial;
     this.muted=typeof saved.muted==='boolean'?saved.muted:previous==='no';
+    this.musicEnabled=saved.musicEnabled!==false;
     this.music=volume('music',.6);
     this.effects=volume('effects',.75);
-    this.visible=true;this.playing=false;this.preview=false;this.target=0;
+    this.visible=true;this.playing=false;this.target=0;
     this.step=0;this.clock=null;this.idle=null;this.intensity=silence();
     this.musicLine=silence();this.effectsLine=silence();
   }
   save(){
-    try{this.storage.setItem('bp-mix',JSON.stringify({muted:this.muted,music:this.music,effects:this.effects}));}catch{}
+    try{this.storage.setItem('bp-mix',JSON.stringify({muted:this.muted,musicEnabled:this.musicEnabled,music:this.music,effects:this.effects}));}catch{}
   }
-  get audible(){return !this.muted&&(this.music>0||this.effects>0);}
+  get audible(){return !this.muted&&(this.musicEnabled&&this.music>0||this.effects>0);}
   unlock(){
     if(!this.visible||!this.audible)return;
     if(!this.ctx){
@@ -92,7 +88,7 @@ export class TableAudio{
     high.linearRampToValueAtTime(accent(to),end);
   }
   scene(playing,tension=0){
-    if(playing&&!this.playing&&!this.preview&&!this.clock){
+    if(playing&&!this.playing&&!this.clock){
       this.step=0;this.next=null;
       if(this.ctx){
         const now=this.ctx.currentTime;
@@ -105,8 +101,8 @@ export class TableAudio{
     this.playing=playing;this.target=tension;
     this.mixLayers();this.sync();
   }
-  setPreview(on){
-    this.preview=on;
+  setMusicEnabled(on){
+    this.musicEnabled=on;this.save();
     if(on)this.unlock();
     this.sync();
   }
@@ -143,7 +139,7 @@ export class TableAudio{
   }
   sync(){
     const ctx=this.ctx;if(!ctx)return;
-    const audible=this.visible&&this.audible,score=audible&&this.music>0&&(this.playing||this.preview);
+    const audible=this.visible&&this.audible,score=audible&&this.musicEnabled&&this.music>0&&this.playing;
     const music=score?this.music:0,effects=audible?this.effects:0;
     const now=ctx.currentTime,fadeTime=audible&&this.music>0 ? .95 : .055;
     if(music!==this.musicLine.to)this.musicLine=fade(this.musicOut,this.musicLine,music,now,score ? .32 : fadeTime);
@@ -157,13 +153,13 @@ export class TableAudio{
       if(!this.visible)this.stopClock();
       else this.stopTimer=setTimeout(()=>this.stopClock(),fadeTime*1000+30);
     }
-    if(audible&&(this.playing||this.preview)){
+    if(audible&&this.playing){
       clearTimeout(this.idle);this.idle=null;this.wake();
     }else if(!this.idle&&ctx.state==='running'){
       // Allow queued victory notes / settings samples to ring out before idling.
       this.idle=setTimeout(()=>{
         this.idle=null;
-        if(!this.visible||!this.audible||(!this.playing&&!this.preview))ctx.suspend().catch(()=>{});
+        if(!this.visible||!this.audible||!this.playing)ctx.suspend().catch(()=>{});
       },this.visible?1550:65);
     }
   }

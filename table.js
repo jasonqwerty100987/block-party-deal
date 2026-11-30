@@ -2,7 +2,7 @@ import {cards,category,districts,full,score,rent,houseRent,hotelRent,trackerRows
 import {collectingRent,districtPriority} from './estate-state.js';
 import {historyHeader,recentList} from './history.js';
 import {buildingRestriction} from './card-text.js';
-import {esc,t,lang,icon,dName,groupName,title,faceTitle,typeBadge,typeLabel,types} from './ui.js';
+import {esc,t,lang,icon,dName,groupName,title,faceTitle,typeBadge,typeLabel,types,difficultyName} from './ui.js';
 import {piece} from './pieces.js';
 import {banknoteMark,cardMark,landmarkMark} from './card-marks.js';
 
@@ -126,7 +126,7 @@ export function districtDetail(s,p,g,me,focused=false){
 }
 export function seatDetails(s,p,me,host,online){
  const deeds=[...p.sets].sort(districtPriority).map(g=>districtDetail(s,p,g,me)).join('');
- return '<p class="detail-summary">'+icon('cards',16)+' '+t('Hand','手牌')+' '+nHand(p)+'　'+icon('flag',16)+' '+t('Sets','成套')+' '+score(p)+'/'+s.rules.goal+'</p>'+
+ return '<p class="detail-summary">'+(p.bot?icon('bot',16)+' AI · '+difficultyName(p.difficulty)+'　':'')+icon('cards',16)+' '+t('Hand','手牌')+' '+nHand(p)+'　'+icon('flag',16)+' '+t('Sets','成套')+' '+score(p)+'/'+s.rules.goal+'</p>'+
  '<h3>'+t('Bank','银行')+' <em>'+(hidden(p)?t('Private','保密'):money(total(p.bank)))+'</em></h3>'+bankDetails(p)+
  '<h3>'+t('Property groups','地产组')+' <em>'+p.sets.length+'</em></h3>'+(deeds||'<p>'+t('No deeds on the table yet.','尚未放置地契。')+'</p>')+
  (host&&!p.bot&&!online.has(p.id)&&s.phase==='play'?btn('sub-'+p.id,icon('bot')+t('Let Milo cover this seat','请米洛代打'),'text-btn'):'');

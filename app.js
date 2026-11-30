@@ -1,6 +1,6 @@
 import {Table,loadScript} from './net.js';
-import {districts,cards,assets,matchMove,score,category,defaults,limits,costs,bankTypes,rulesFrom} from './game.js';
-import {brand,icon,esc,lang,t,switchLang,showcase,title,verb,dName,miniCard,typeBadge,faceTitle,rentScale,types} from './ui.js';
+import {districts,cards,assets,matchMove,score,category,defaults,limits,costs,bankTypes,rulesFrom,botDifficulties} from './game.js';
+import {brand,icon,esc,lang,t,switchLang,showcase,title,verb,dName,miniCard,typeBadge,faceTitle,rentScale,types,difficultyName} from './ui.js';
 
 import {replaceMarkup,updateTable,districtDetail,seatDetails,bankDetails,pileDetails,counterDetails,rentGuide} from './table.js';
 
@@ -18,7 +18,7 @@ import {faceEffect,effectNote} from './card-text.js';
 const $=s=>document.querySelector(s), top=$('#top'),app=$('#app'),foot=$('#footer'),sheet=$('#sheet');
 const invite=new URL(location.href).searchParams.get('room')||'';
 let tab=invite?'join':'host',name=localStorage.getItem('bp-name')||'',code=invite.replace(/\D/g,'').slice(0,6);
-let localRules=rulesFrom(),game=null,working=false,modal=null,err='',timer,qrPromise,copyValue='';
+let localRules=rulesFrom(),roomAI=null,game=null,working=false,modal=null,err='',timer,qrPromise,copyValue='';
 let cameras={},opponentFocus={},focusBeforeFallback=null;
 let victoryMatch=null,frameRev=null,frameMatch=null,dealOnEntry=false,reading=null,interrupted=null,parkedDraft=null;
 let sound=localStorage.getItem('bp-sound')==='yes',ctx,seenRev=-1,promptedStep=null;
@@ -46,7 +46,10 @@ const refSteps=()=>[
 ];
 function home(){
  const join=tab==='join',saved=Table.saved(),resume=saved&&(!invite||saved.code===invite);
- return '<section class="hero"><div class="felt-lines"></div><div class="hero-left"><div class="overline"><i></i>'+t('THE PROPERTY CARD GAME','地产交易卡牌游戏')+'<i></i></div><h1 lang="en">Block Party<span>.</span></h1><p class="hero-sub">'+t('Build a block. Collect the rent.','收集地契，把整条街收入囊中。')+'</p>'+showcase()+'<div class="game-meta"><span>'+icon('people',17)+t('2–5 players','2–5 人')+'</span><b>◆</b><span>'+icon('clock',16)+t('15–25 min','15–25 分钟')+'</span></div></div><section class="desk"><div class="desk-head"><span class="eyebrow"><i></i>'+t('GAME LOBBY','游戏大厅')+'</span><h2>'+t('Take a seat.','入座开局')+'</h2><p>'+t('Open a table or join your friends.','开一桌新局，或加入朋友的房间。')+'</p></div><div class="tabs" role="group">'+btn('host',icon('plus',16)+t('Create','创建房间'),join?'':'selected','aria-pressed="'+!join+'"')+btn('join',icon('key',16)+t('Join','加入房间'),join?'selected':'','aria-pressed="'+join+'"')+'</div><form id="entry"><label for="nick">'+t('Player name','玩家昵称')+'</label><div class="input-wrap">'+icon('user',18)+'<input id="nick" name="nickname" autocomplete="nickname" required maxlength="20" placeholder="'+t('Your name at the table','你在牌桌上的名字')+'" value="'+esc(name)+'"></div>'+(join?'<label for="code">'+t('Six-digit room code','六位房间号')+'</label><div class="input-wrap">'+icon('key',18)+'<input id="code" inputmode="numeric" pattern="[0-9]{6}" required maxlength="6" placeholder="000000" value="'+esc(code)+'"></div>':btn('config',icon('adjust',17)+t('House rules','自定义规则')+'<span class="rule-status">'+(JSON.stringify(localRules)===JSON.stringify(defaults)?t('Classic','经典'):t('Custom','自定义'))+'</span>','rule-link'))+(err?'<p class="err" role="alert">'+esc(err)+'</p>':'')+'<button class="primary full-width" '+(working?'disabled':'')+'>'+icon(join?'key':'plus',19)+(working?t('Connecting…','连接中…'):join?t('Join room','加入房间'):t('Create room','创建房间'))+'</button></form><div class="divider"><span>'+t('or','或')+'</span></div>'+btn('practice',icon('bot',18)+t('Practice with Milo','和米洛练习'),'practice',working?'disabled':'')+(resume?btn('resume',icon('repeat',16)+t('Resume previous table','恢复上次牌局'),'text-btn'): '')+'</section></section><section class="quick"><h2>'+t('At a glance','玩法速览')+'</h2><div class="step-grid">'+refSteps().map(([ico,cl,h,b])=>'<article><span class="step-icon '+cl+'">'+icon(ico,25)+'</span><div><h3>'+h+'</h3><p>'+b+'</p></div></article>').join('')+'</div></section>';
+ const rulesButton=btn('config',icon('adjust',16)+t('Rules','房规')+'<span>'+t(...(JSON.stringify(localRules)===JSON.stringify(defaults)?['Classic','经典']:['Custom','自定义']))+'</span>','setup-option');
+ const aiButton=btn('room-ai',icon('bot',17)+t('AI seat','AI 对手')+'<span>'+(roomAI?difficultyName(roomAI):t('None','无'))+'</span>','setup-option','aria-haspopup="dialog"');
+ const roomOptions='<div class="room-options">'+rulesButton+aiButton+'</div>';
+ return '<section class="hero"><div class="felt-lines"></div><div class="hero-left"><div class="overline"><i></i>'+t('THE PROPERTY CARD GAME','地产交易卡牌游戏')+'<i></i></div><h1 lang="en">Block Party<span>.</span></h1><p class="hero-sub">'+t('Build a block. Collect the rent.','收集地契，把整条街收入囊中。')+'</p>'+showcase()+'<div class="game-meta"><span>'+icon('people',17)+t('2–5 players','2–5 人')+'</span><b>◆</b><span>'+icon('clock',16)+t('15–25 min','15–25 分钟')+'</span></div></div><section class="desk"><div class="desk-head"><span class="eyebrow"><i></i>'+t('GAME LOBBY','游戏大厅')+'</span><h2>'+t('Take a seat.','入座开局')+'</h2><p>'+t('Open a table or join your friends.','开一桌新局，或加入朋友的房间。')+'</p></div><div class="tabs" role="group">'+btn('host',icon('plus',16)+t('Create','创建房间'),join?'':'selected','aria-pressed="'+!join+'"')+btn('join',icon('key',16)+t('Join','加入房间'),join?'selected':'','aria-pressed="'+join+'"')+'</div><form id="entry"><label for="nick">'+t('Player name','玩家昵称')+'</label><div class="input-wrap">'+icon('user',18)+'<input id="nick" name="nickname" autocomplete="nickname" required maxlength="20" placeholder="'+t('Your name at the table','你在牌桌上的名字')+'" value="'+esc(name)+'"></div>'+(join?'<label for="code">'+t('Six-digit room code','六位房间号')+'</label><div class="input-wrap">'+icon('key',18)+'<input id="code" inputmode="numeric" pattern="[0-9]{6}" required maxlength="6" placeholder="000000" value="'+esc(code)+'"></div>':roomOptions)+(err?'<p class="err" role="alert">'+esc(err)+'</p>':'')+'<button class="primary full-width" '+(working?'disabled':'')+'>'+icon(join?'key':'plus',19)+(working?t('Connecting…','连接中…'):join?t('Join room','加入房间'):t('Create room','创建房间'))+'</button></form><div class="divider"><span>'+t('or','或')+'</span></div>'+btn('practice',icon('bot',18)+t('Quick 1v1','快速 1V1'),'practice quick-duel',working?'disabled':'')+(resume?btn('resume',icon('repeat',16)+t('Resume previous table','恢复上次牌局'),'text-btn'): '')+'</section></section><section class="quick"><h2>'+t('At a glance','玩法速览')+'</h2><div class="step-grid">'+refSteps().map(([ico,cl,h,b])=>'<article><span class="step-icon '+cl+'">'+icon(ico,25)+'</span><div><h3>'+h+'</h3><p>'+b+'</p></div></article>').join('')+'</div></section>';
 }
 async function enter(mode,restore){
  if(working)return;
@@ -56,7 +59,7 @@ async function enter(mode,restore){
  if(!restore&&prev){conf(t('Start a new session?','开始新的牌局？'),t('This replaces the saved seat in this tab.','本标签页保存的上次座位会被替换。'),t('Continue','继续'),()=>launch(mode));return;}
  await launch(mode,restore);
 }
-async function launch(mode,restore){
+async function launch(mode,restore,difficulty){
  working=true;err='';const n=restore?.name||name.trim()||t('You','你');if(name.trim())localStorage.setItem('bp-name',name.trim());
  seenRev=-1;promptedStep=null;dealOnEntry=!restore;
  const table=new Table(()=>{
@@ -84,14 +87,19 @@ async function launch(mode,restore){
    }
  },notice);
  game=table;render();
- try{await table.open({mode:restore?.mode||mode,name:n,code:restore?.code||(mode==='join'?code:undefined),rules:localRules,restore});}
+ try{await table.open({mode:restore?.mode||mode,name:n,code:restore?.code||(mode==='join'?code:undefined),rules:localRules,restore,difficulty:mode==='host'?roomAI:difficulty});}
  catch(e){table.shutdown(false,false);game=null;err=message(e.message);}
  finally{working=false;render();}
 }
 function lobby(s){
  const h=game.host,ready=s.players.length>=2&&s.players.every(p=>p.bot||game.online.has(p.id));
- const people=s.players.map(p=>'<div class="person"><i class="avatar">'+esc(Array.from(p.name)[0])+'</i><b>'+esc(p.name)+'</b><small>'+(p.id===s.host?t('Host','房主'):game.online.has(p.id)?t('Ready','已就绪'):t('Offline','离线'))+'</small>'+(h&&p.id!==s.host?smallButton('remove-'+p.id,'close',t('Remove seat','移除座位')):'')+'</div>').join('');
- return '<div class="lobby-grid"><section class="paper lobby-invite"><div class="lobby-caption"><h1>'+t('The waiting room','等待入座')+'</h1>'+btn('leave',icon('exit',15)+t('Leave','离开'),'text-btn')+'</div><div class="invite-number"><span>'+t('Room code','房间号')+'</span><strong class="room-code">'+esc(game.code)+'</strong></div><div class="actions">'+btn('copy',icon('copy',16)+t('Copy link','复制邀请链接'),'primary')+btn('qr',icon('qr',16)+t('QR code','二维码'),'secondary')+'</div><p>'+t('Share the code or QR with friends. Keep the host tab open while playing.','把房间号或二维码发给朋友，游戏期间请房主保持页面在线。')+'</p>'+btn('config',icon('adjust',16)+t('Room rules','房间规则'),'text-btn')+'</section><section class="paper lobby-players"><div class="section-line"><h2>'+t('Players','已入座')+'</h2><b>'+s.players.length+' / 5</b></div>'+people+(h?btn('start',icon('cards',16)+t('Deal the cards','发牌开局'),'primary full-width',ready?'':'disabled'):'')+(!ready||!h?'<small class="lobby-status">'+(h?t('At least two seats must join and all players must be online.','至少两人入座，所有玩家在线后即可开局。'):t('Waiting for the host to start.','等待房主开始。'))+'</small>':'')+'</section></div>';
+ const people=s.players.map(p=>{
+   const status=p.bot?'AI · '+difficultyName(p.difficulty):p.id===s.host?t('Host','房主'):game.online.has(p.id)?t('Ready','已就绪'):t('Offline','离线');
+   const remove=h&&p.id!==s.host?smallButton('remove-'+p.id,'close',t('Remove ','移除 ')+p.name):'';
+   return '<div class="person"><i class="avatar">'+(p.bot?icon('bot',16):esc(Array.from(p.name)[0]))+'</i><b>'+esc(p.name)+'</b><small>'+status+'</small>'+remove+'</div>';
+ }).join('');
+ const addAI=h?btn('add-ai',icon('plus',14)+t('Add AI','添加 AI'),'lobby-add-ai','aria-haspopup="dialog"'+(s.players.length>=5?' disabled':'')):'';
+ return '<div class="lobby-grid"><section class="paper lobby-invite"><div class="lobby-caption"><h1>'+t('The waiting room','等待入座')+'</h1>'+btn('leave',icon('exit',15)+t('Leave','离开'),'text-btn')+'</div><div class="invite-number"><span>'+t('Room code','房间号')+'</span><strong class="room-code">'+esc(game.code)+'</strong></div><div class="actions">'+btn('copy',icon('copy',16)+t('Copy link','复制邀请链接'),'primary')+btn('qr',icon('qr',16)+t('QR code','二维码'),'secondary')+'</div><p>'+t('Share the code or QR with friends. Keep the host tab open while playing.','把房间号或二维码发给朋友，游戏期间请房主保持页面在线。')+'</p>'+btn('config',icon('adjust',16)+t('Room rules','房间规则'),'text-btn')+'</section><section class="paper lobby-players"><div class="section-line"><h2>'+t('Players','已入座')+'</h2><span class="lobby-count">'+s.players.length+' / 5</span>'+addAI+'</div>'+people+(h?btn('start',icon('cards',16)+t('Deal the cards','发牌开局'),'primary full-width',ready?'':'disabled'):'')+(!ready||!h?'<small class="lobby-status">'+(h?t('Invite friends or add AI. All human players must be online to start.','可邀请朋友或添加 AI。至少两席、真人全部在线即可发牌。'):t('Waiting for the host to start.','等待房主开始。'))+'</small>':'')+'</section></div>';
 }
 function turnHeader(s){
  const me=you(),won=s.phase==='won',q=s.pending,my=s.turn===me.id;
@@ -104,7 +112,7 @@ function turnHeader(s){
  const rematch=won&&game.host?btn('start',icon('repeat',16)+t('Play again','再来一局'),'gold',s.players.every(p=>p.bot||game.online.has(p.id))?'':'disabled'):'';
  const controls=won?btn('victory',icon('trophy',16)+t('Results','战报'),'result-link')+rematch:q?response:!won&&my&&!s.ending?btn('end',icon('flag',16)+t('End turn','结束回合'),'gold',!actNow?'disabled':''):'';
  const note=game.lost?t('Reconnecting…','正在重连…'):won?t('Complete colors ','已成套色组 ')+score(s.players.find(p=>p.id===s.winner))+'/'+s.rules.goal:q?pendingText(q):s.ending?t('Discard to ','请弃至 ')+s.rules.hand+t(' cards',' 张手牌')+(my?' · '+t('Discard ','还需弃 ')+(me.hand.length-s.rules.hand)+t(' more',' 张'):''):pips+t('Actions left','剩余行动')+' <b>'+s.left+' / '+s.rules.actions+'</b>';
- return '<div class="board-top '+(won?'victory':'')+'"><div class="turn-id"><span class="eyebrow light">'+(game.solo?t('PRACTICE','练习桌'):t('ROOM ','房间 ')+game.code)+' · '+t('TURN ','回合 ')+s.round+'</span><h1>'+showTitle+'</h1></div><p class="turn-note" data-disconnected="'+(game.lost?'true':'false')+'" role="status">'+note+'</p><div class="actions">'+controls+smallButton('tools','dots',t('Table menu','牌桌菜单'))+'</div></div>';
+ return '<div class="board-top '+(won?'victory':'')+'"><div class="turn-id"><span class="eyebrow light">'+(game.solo?'1V1 · '+difficultyName(s.players.find(p=>p.bot)?.difficulty):t('ROOM ','房间 ')+game.code)+' · '+t('TURN ','回合 ')+s.round+'</span><h1>'+showTitle+'</h1></div><p class="turn-note" data-disconnected="'+(game.lost?'true':'false')+'" role="status">'+note+'</p><div class="actions">'+controls+smallButton('tools','dots',t('Table menu','牌桌菜单'))+'</div></div>';
 }
 function renderHand(s,me){
  const hand=app.querySelector('.hand'),isMyTurn=s.turn===me.id;
@@ -308,6 +316,7 @@ function open(m){
    }
  }
  sheet.scrollTop=0;
+ if(m.kind==='difficulty')sheet.querySelector('.duel-option')?.focus({preventScroll:true});
  if(m.kind==='card'||m.kind==='victory')sheet.querySelector('#sheet-title')?.focus({preventScroll:true});
 }
 function dismiss(){
@@ -333,6 +342,26 @@ function drawModal(){
  const m=modal;if(!m)return;let h='',body='';
  const keepRentTableOpen=m.kind==='card'&&sheet.dataset.inspectedId===String(m.id)&&sheet.querySelector('.all-rents')?.open;
  sheet.dataset.inspectedId=m.kind==='card'?String(m.id):'';
+ if(m.kind==='difficulty'){
+   if(m.mode==='add'&&(!game?.host||state()?.phase!=='lobby'||state().players.length>=5)){close();return;}
+   if(m.mode==='cover'&&(!game?.host||state()?.phase!=='play'||game.online.has(m.seat)||!state().players.some(p=>p.id===m.seat&&!p.bot))){close();return;}
+   const copy={
+     quick:[t('Quick 1v1','快速 1V1'),t('Choose Milo’s difficulty to start playing.','选择米洛的难度，立即开局。')],
+     setup:[t('AI opponent','AI 对手'),t('Choose an AI for your room. You can add more before dealing.','选择一位 AI 一起入座。发牌前还可以添加其他 AI。')],
+     add:[t('Add an AI player','添加 AI 对手'),t('Choose a difficulty for this seat.','为这个座位选择难度。')],
+     cover:[t('Choose AI cover','选择代打难度'),t('Milo will play for '+pName(m.seat)+' until they reconnect.','米洛将为'+pName(m.seat)+'代打，直到对方重新连接。')]
+   };
+   const [heading,lead]=copy[m.mode];h=heading;
+   const warning=m.replacesSeat?'<p class="duel-replace">'+t('Starting a duel replaces the seat saved in this tab.','开局将替换本标签页保存的上次座位。')+'</p>':'';
+   const tactics={
+     normal:t('Plays deeds, banks cash and collects rent.','铺地契、存现金，遇到机会就收租。'),
+     medium:t('Finishes sets first and checks what you can pay.','优先凑齐地契，按你能支付的资产收租。'),
+     hard:t('Plans trades and wild deeds to complete key sets.','组合换色和交易，抢先成套并保护关键地产。')
+   };
+   body='<p class="duel-lead">'+esc(lead)+'</p>'+warning+'<div class="duel-options">'+botDifficulties.map((level,i)=>
+     btn('duel-'+level,'<span class="duel-emblem" aria-hidden="true">'+'<i></i>'.repeat(i+1)+'</span><span class="duel-copy"><strong>'+difficultyName(level)+'</strong><small>'+tactics[level]+'</small></span>','duel-option '+level,m.mode==='setup'?'aria-pressed="'+(roomAI===level)+'"':'')
+   ).join('')+'</div>'+(m.mode==='setup'&&roomAI?btn('room-ai-none',t('Remove AI from setup','取消预设 AI'),'text-btn duel-none'):'');
+ }
  if(m.kind==='help'){h=t('How to play','玩法指南');
  body=refSteps().map(([ico,cl,title,desc])=>'<div class="help-step"><i class="step-icon '+cl+'">'+icon(ico)+'</i><div><h3>'+title+'</h3><p>'+desc+'</p></div></div>').join('')+
  '<p>'+t('Classic play starts with 5 cards. Draw 2 per turn (5 if empty), take up to 3 actions and discard down to 7. Complete 3 different colors on your turn to win.','经典局起手 5 张，每回合抽 2 张（空手抽 5 张），可行动 3 次。结束时保留最多 7 张手牌，在自己的回合集齐 3 种颜色的完整地产即获胜。')+'</p><p>'+t('Use free moves before your final action. The turn passes automatically after any payments, vetoes or required discards.','免费行动可在最后一次计费行动之前使用。付款、反制和必要的弃牌完成后，回合会自动交给下一位玩家。')+'</p><p>'+t('Pay from your bank or table. There is no change. If you cannot cover the bill, pay all assets with value. Veto cards can be countered.','用银行或桌面资产付款，多付不找零。若总资产不足，交出全部有面值的资产。拒绝牌可以被另一张拒绝牌反制。')+'</p><p>'+t('Table conventions: buildings on a broken set become bank funds, as do buildings given in payment. A flexible deed can change color only while its group has no buildings. House rules are visible throughout play.','本桌约定：地组拆散时，附属建筑转入银行。用建筑付款时也按现金入账。地契所在的街区没有建筑时，才能更换色组。对局中随时可以查看房规。')+'</p>';}
@@ -491,7 +520,20 @@ async function doIt(key,command){
  if(key==='cancel'){dismiss();return;}
  if(key==='confirm'){const run=modal.run;close();run();return;}
  if(key==='host'||key==='join'){if(!working){tab=key;err='';render();}return;}
- if(key==='practice'){await enter('solo');return;}
+ if(key==='practice'&&!working&&!state()){open({kind:'difficulty',mode:'quick',replacesSeat:!!Table.saved()});return;}
+ if(key==='room-ai'&&!working&&!state()){open({kind:'difficulty',mode:'setup'});return;}
+ if(key==='room-ai-none'&&modal?.kind==='difficulty'&&modal.mode==='setup'){roomAI=null;close();render();app.querySelector('[data-do="room-ai"]')?.focus();return;}
+ if(key==='add-ai'&&game?.host){open({kind:'difficulty',mode:'add'});return;}
+ if(key.startsWith('duel-')&&modal?.kind==='difficulty'){
+   const level=key.slice(5),{seat,mode}=modal;
+   if(working||!botDifficulties.includes(level))return;
+   close();
+   if(mode==='setup'){roomAI=level;render();app.querySelector('[data-do="room-ai"]')?.focus();}
+   else if(mode==='add'){game.addBot(level);app.querySelector('[data-do="add-ai"]:enabled,[data-do="start"]:enabled')?.focus();}
+   else if(mode==='cover')game.substitute(seat,level);
+   else if(!state())await launch('solo',null,level);
+   return;
+ }
  if(key==='resume'){const s=Table.saved();if(s)await enter(s.mode,s);return;}
  if(key==='config'){open({kind:'config',edit:!state()||game.host&&state().phase==='lobby',draft:structuredClone(state()?.rules||localRules)});return;}
  if(key.startsWith('rule-')&&modal?.kind==='config'&&modal.edit){
@@ -506,8 +548,9 @@ async function doIt(key,command){
    const qr=window.qrcode(0,'M');qr.addData(inviteUrl());qr.make();m.svg=qr.createSvgTag({cellSize:4,margin:16,scalable:true});if(modal===m)drawModal();}catch{close();toast(message('network'));}return;}
  if(key==='start'){game.deal();return;}
  if(key==='leave'){conf(t('Leave the table?','离开牌桌？'),game.host?t('Leaving will close this room for everyone.','房主离开后，这个房间将解散。'):t('You will leave this seat.','你将离开当前座位。'),t('Leave table','离开牌桌'),()=>{game.shutdown();game=null;seenRev=-1;history.replaceState(null,'',location.pathname);render();});return;}
- if(key.startsWith('remove-')||key.startsWith('sub-')){const remove=key.startsWith('remove-'),id=key.slice(remove?7:4);
-   conf(remove?t('Remove seat?','移除座位？'):t('Cover offline seat?','代打离线座位？'),esc(pName(id))+' · '+(remove?t('This player will leave the lobby.','这位玩家将离开房间。'):t('Milo plays until this player reconnects.','米洛将代打，直到这位玩家重新连接。')),t('Confirm','确认'),()=>remove?game.remove(id):game.substitute(id));return;}
+ if(key.startsWith('sub-')){open({kind:'difficulty',mode:'cover',seat:key.slice(4)});return;}
+ if(key.startsWith('remove-')){const id=key.slice(7);
+   conf(t('Remove seat?','移除座位？'),esc(pName(id))+' · '+t('This player will leave the lobby.','这位玩家将离开房间。'),t('Confirm','确认'),()=>game.remove(id));return;}
  if(key.startsWith('seat-')){open({kind:'seat',id:key.slice(5)});return;}
  if(key==='deck'||key==='discardPile'){open({kind:key});return;}
  if(key==='rentGuide'){open({kind:key,angle:0});return;}

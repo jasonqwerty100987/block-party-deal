@@ -196,3 +196,77 @@ body:has(.lobby-grid) #footer{display:none}
 .lobby-status{display:block;margin:4px 0 0}
 @media(max-height:690px){.lobby-grid{margin-top:3px}.lobby-invite p{display:none}.lobby-grid .paper{padding:7px 9px}.lobby-players .person{padding:2px 0;min-height:28px}}
 @media(max-height:520px) and (min-width:520px){.lobby-players .person .icon-btn{width:22px;height:22px}.lobby-players .person .avatar{height:20px;width:20px}.lobby-players .person{min-height:23px}.lobby-status{font-size:.75rem}.lobby-grid{grid-template-columns:1fr 1fr}.lobby-grid .paper{padding:5px 8px}}
+
+/* A hand of one, two or three cards identifies the local opponent's level. */
+.desk .quick-duel {
+  border:1px solid #9a8150;
+  background:#f2e2b6;
+  color:#324a3a;
+  box-shadow:inset 0 0 0 2px #fff4d380;
+}
+.desk .quick-duel:hover {background:#ebd599;}
+#sheet[data-view="difficulty"] {width:min(430px,calc(100% - 24px));}
+#sheet[data-view="difficulty"] .modal-head {border:0;padding-bottom:4px;}
+#sheet[data-view="difficulty"] .modal-body {padding-top:0;}
+#sheet .duel-lead {margin:0 0 14px;color:#4f6053;}
+#sheet .duel-replace {font-size:.88rem;margin:0 0 10px;}
+.duel-options {display:grid;gap:9px;}
+.duel-option {
+  --suit:#54816a;
+  display:flex;align-items:center;gap:14px;width:100%;min-height:74px;
+  padding:9px 13px;border:1px solid #b9b7a5;border-inline-start:4px solid var(--suit);
+  border-radius:8px;text-align:start;color:#293f35;background:#fffbef;
+  box-shadow:0 2px #d1cbb6;transition:transform .16s ease,box-shadow .16s ease;
+}
+.duel-option.medium {--suit:#aa7133;}
+.duel-option.hard {--suit:#715979;}
+.duel-option:focus-visible {outline:2px solid var(--suit);outline-offset:2px;}
+@media (hover:hover) {
+  .duel-option:hover {border-color:var(--suit);box-shadow:0 3px #ccc1a6;transform:translateY(-1px);}
+}
+.duel-option:active {transform:translateY(1px);box-shadow:none;}
+.duel-copy {display:grid;gap:3px;}
+.duel-copy strong {color:#263e32;font:700 1.2rem/1.1 var(--serif);}
+.duel-copy small {font-size:.88rem;line-height:1.35;color:#46574a;}
+.duel-emblem {
+  position:relative;display:grid;place-items:center;flex:none;width:48px;height:48px;
+  border-radius:7px;background:color-mix(in srgb,var(--suit) 13%,#fff9e7);
+}
+.duel-emblem i {
+  position:absolute;width:21px;height:29px;border-radius:3px;border:1.5px solid var(--suit);
+  background:#fff5db;box-shadow:inset 0 0 0 2px #fff5db,inset 0 0 0 3px color-mix(in srgb,var(--suit) 62%,#fff5db);
+  transform-origin:50% 85%;
+}
+.duel-emblem i::after {
+  content:"";position:absolute;width:6px;height:8px;left:50%;top:50%;
+  background:var(--suit);transform:translate(-50%,-50%) rotate(35deg);
+}
+.duel-option.medium i:first-child,.duel-option.hard i:first-child {transform:translateX(-3px) rotate(-21deg);}
+.duel-option.medium i:last-child {transform:translateX(2px) rotate(9deg);}
+.duel-option.hard i:last-child {transform:translateX(3px) rotate(21deg);}
+@media (max-height:440px) {
+  #sheet[data-view="difficulty"] {max-height:96dvh;}
+  #sheet .duel-lead {margin-bottom:7px;}
+  .duel-options {gap:5px;}
+  .duel-option {min-height:46px;padding:4px 9px;}
+  .duel-emblem {width:38px;height:38px;}
+}
+@media (prefers-reduced-motion:reduce) {.duel-option {transition:none;}}
+#entry .input-wrap input {padding-inline-start:42px;}
+.room-options {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 9px;}
+.setup-option,.lobby-add-ai {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  border:1px solid #c4c5b1;border-radius:6px;background:#f4f4e9;color:#355043;font-size:.88rem;font-weight:650;
+}
+.setup-option {min-width:0;min-height:34px;padding:3px;}
+.setup-option span {color:#4d6554;font-size:.8rem;font-weight:500;}
+.setup-option:hover,.lobby-add-ai:enabled:hover {background:#e5ecdc;}
+.lobby-count {margin-inline-end:auto;font-size:.88rem;font-variant-numeric:tabular-nums;}
+.lobby-players .section-line {gap:7px;}
+.lobby-add-ai {min-height:31px;padding:4px 8px;}
+.duel-option[aria-pressed=true] {background:#f4efdf;border-color:var(--suit);}
+.duel-none {width:100%;justify-content:center;margin-top:8px;}
+@media (max-height:520px) and (orientation:landscape) {
+ .setup-option,.lobby-add-ai {min-height:26px;}
+ .room-options {margin-bottom:4px;}
+}

@@ -2,7 +2,7 @@ import {art} from './art.js';
 import {cardMark,landmarkName} from './card-marks.js';
 import {faceEffect} from './card-text.js';
 import {piece} from './pieces.js';
-import {cards,districts,terms,category,houseRent,hotelRent} from './game.js';
+import {cards,districts,terms,category,houseRent,hotelRent,botDifficulty} from './game.js';
 const paths={
  house:'<path d="m2 11 10-8 10 8M5 10v10h14V10m-9 10v-6h4v6"/>',
  hotel:'<path d="M3 21h18M5 21V6h14v15M8 6V3h8v3m-7 4h1m4 0h1m-6 4h1m4 0h1m-5 7v-4h4v4"/>',
@@ -34,6 +34,8 @@ export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 export let lang=localStorage.getItem('bp-lang')||(navigator.language.toLowerCase().startsWith('zh')?'zh':'en');
 export function switchLang(){lang=lang==='zh'?'en':'zh';localStorage.setItem('bp-lang',lang);}
 export const t=(en,zh)=>lang==='zh'?zh:en;
+const difficultyNames={normal:['Normal','普通'],medium:['Medium','中等'],hard:['Hard','困难']};
+export const difficultyName=level=>t(...difficultyNames[botDifficulty(level)]);
 export const dName=c=>t(...districts[c]);
 export function groupName(owner,g){
   const duplicate=g.gid!=null&&owner.sets.some(other=>other.color===g.color&&other.gid!==g.gid);

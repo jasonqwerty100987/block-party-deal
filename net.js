@@ -1,4 +1,4 @@
-import {room,player,view,act,start,rulesFrom,botMove,finishExhaustedTurn,historyPage} from './game.js';
+import {room,player,view,act,start,rulesFrom,botMove,botDifficulty,finishExhaustedTurn,historyPage} from './game.js';
 
 const sessionKey='blockparty.session.v1';
 const saved=()=>{try{return JSON.parse(sessionStorage.getItem(sessionKey));}catch{return null;}};
@@ -12,17 +12,22 @@ export function loadScript(file){
 }
 async function loadPeer(){if(!window.Peer){peerScript??=loadScript('peerjs.min.js').catch(e=>{peerScript=null;throw e;});await peerScript;}}
 const cleanName=n=>typeof n==='string'?n.trim().slice(0,20):'';
+function aiSeat(players,difficulty){
+  const name=['Milo','Cleo','Otto','Ruby','Finn'].find(name=>!players.some(p=>p.name===name));
+  return player('ai-'+random(),name,true,difficulty);
+}
 export class Table {
   constructor(update,notice){this.update=update;this.notice=notice;this.links=new Map();this.online=new Set();this.state=null;this.busy=false;this.closed=false;}
   static saved(){return saved();}
-  async open({mode,name,code,rules,restore}){
+  async open({mode,name,code,rules,restore,difficulty}){
     this.name=cleanName(name);this.code=code||roomCode();this.token=restore?.token||random();this.id=restore?.id||random();
     this.mode=mode;this.host=mode!=='join';this.solo=mode==='solo';this.vault=restore?.vault||{};
     if(this.host){
       this.state=restore?.state||room(this.id,this.name,rules);
       this.state.rules=rulesFrom(this.state.rules);
       if(restore&&finishExhaustedTurn(this.state))this.state.rev++;
-      if(this.solo&&!restore){this.state.players.push(player('bot','Milo',true));start(this.state);}
+      if(this.solo&&!restore){this.state.players.push(player('bot','Milo',true,difficulty));start(this.state);}
+      if(mode==='host'&&!restore&&difficulty)this.state.players.push(aiSeat(this.state.players,difficulty));
       this.online.add(this.id);
     }
     if(this.solo){this.emit();return;}
@@ -70,7 +75,7 @@ export class Table {
         }
         clearTimeout(timeout);conn.historyDelta=msg.historyDelta===1;
         const old=this.links.get(who);this.links.set(who,conn);old?.close();
-        const p=this.state.players.find(p=>p.id===who);p.bot=false;
+        const p=this.state.players.find(p=>p.id===who);p.bot=false;delete p.difficulty;
         this.online.add(who);this.emit();return;
       }
       if(this.links.get(who)!==conn)return;
@@ -131,7 +136,8 @@ export class Table {
     for(const [id,conn] of this.links)this.sendView(id,conn);
     this.update();
     const who=this.state.pending?.reply||this.state.turn;
-    if(this.state.phase!=='play'||!this.state.players.find(p=>p.id===who)?.bot){
+    const seat=this.state.players.find(p=>p.id===who);
+    if(this.state.phase!=='play'||!seat?.bot){
       clearTimeout(this.botTimer);this.botStep=null;return;
     }
     const step=this.state.rev+'-'+who;
@@ -143,7 +149,7 @@ export class Table {
     this.botTimer=setTimeout(()=>{
       if(this.closed||this.botStep!==step)return;
       this.botStep=null;
-      const m=botMove(this.state,who);
+      const m=botMove(this.state,who,seat.difficulty);
       if(m&&act(this.state,who,m))this.emit();
     },wait);
   }
@@ -163,12 +169,20 @@ export class Table {
     });
   }
   config(raw){if(this.host&&this.state.phase==='lobby'){this.state.rules=rulesFrom(raw);this.state.rev++;this.emit();}}
+  addBot(difficulty){
+    if(!this.host||this.solo||this.state.phase!=='lobby'||this.state.players.length>=5)return;
+    this.state.players.push(aiSeat(this.state.players,difficulty));this.state.rev++;this.emit();
+  }
   deal(){if(this.host&&this.state.players.every(p=>p.bot||this.online.has(p.id))&&start(this.state))this.emit();}
   remove(id){if(!this.host||id===this.id||this.state.phase!=='lobby')return;
     this.state.players=this.state.players.filter(p=>p.id!==id);for(const [k,v] of Object.entries(this.vault))if(v===id)delete this.vault[k];
     const conn=this.links.get(id);if(conn?.open)conn.send({error:'removed'});this.links.delete(id);this.online.delete(id);
     if(conn)setTimeout(()=>conn.close(),200);this.state.rev++;this.emit();}
-  substitute(id){if(!this.host||this.state.phase!=='play'||this.online.has(id))return;const p=this.state.players.find(p=>p.id===id);if(p){p.bot=true;this.state.rev++;this.emit();}}
+  substitute(id,difficulty){
+    if(!this.host||this.state.phase!=='play'||this.online.has(id))return;
+    const p=this.state.players.find(p=>p.id===id);if(!p||p.bot)return;
+    p.bot=true;p.difficulty=botDifficulty(difficulty);this.state.rev++;this.emit();
+  }
   shutdown(notify=true,forget=true){
     this.historyPending?.finish(null);
     this.closed=true;clearTimeout(this.botTimer);clearTimeout(this.retryTimer);clearTimeout(this.signalTimer);

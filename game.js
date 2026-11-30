@@ -23,6 +23,8 @@ add(3,'rent',3,colors);
 for(const [v,n] of [[1,6],[2,5],[3,3],[4,3],[5,2],[10,1]])add(n,'money',v);
 for(const [t,n,v] of [['draw',10,1],['debt',3,3],['birthday',3,2],['steal',3,3],['swap',3,3],['breaker',2,5],['no',3,4],['double',2,1],['house',3,3],['hotel',2,4]])add(n,t,v);
 export const costs=['bank','place','action','rent','build','move'];
+export const botDifficulties=['normal','medium','hard'];
+export const botDifficulty=value=>botDifficulties.includes(value)?value:'normal';
 export const bankTypes=['money','action','rent','build','deed','wild'];
 export const defaults={draw:2,empty:5,hand:7,actions:3,start:5,goal:3,publicBank:true,cost:{bank:true,place:true,action:true,rent:true,build:true,move:false},bank:{money:true,action:true,rent:true,build:true,deed:false,wild:false}};
 export const limits={draw:[1,8],empty:[1,10],hand:[1,15],actions:[1,10],start:[1,10],goal:[1,5]};
@@ -65,7 +67,7 @@ export function trackerRows(snapshot){
   return faces.map((f,i)=>({...f,known:known[i],unknown:f.total-known[i],played:snapshot.counts?.[i]||0}));
 }
 export function shuffle(arr){for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}return arr;}
-export const player=(id,name,bot=false)=>({id,name,bot,hand:[],bank:[],sets:[]});
+export const player=(id,name,bot=false,difficulty)=>({id,name,bot,...(bot?{difficulty:botDifficulty(difficulty)}:{}),hand:[],bank:[],sets:[]});
 export function room(host,name,rules){return {phase:'lobby',host,players:[player(host,name)],rules:rulesFrom(rules),rev:0,log:[],round:0,serial:0};}
 export const full=g=>g.cards.length>=districts[g.color][3].length;
 export const score=p=>new Set(p.sets.filter(full).map(g=>g.color)).size;
@@ -75,7 +77,7 @@ function draw(s,p,n){for(let i=0;i<n;i++){if(!s.deck.length&&s.discard.length){s
 function begin(s){s.left=s.rules.actions;s.round++;s.ending=false;const p=by(s,s.turn),before=p.hand.length;draw(s,p,before?s.rules.draw:s.rules.empty);s.turnDraw=p.hand.length-before;event(s,'turn',p.name);}
 export function start(s){
   if(!['lobby','won'].includes(s.phase)||s.players.length<2||s.players.length>5)return false;
-  s.players=s.players.map(p=>player(p.id,p.name,p.bot));s.deck=shuffle(cards.map((_,i)=>i));s.discard=[];s.log=[];s.ledger=newLedger();s.shuffles=0;
+  s.players=s.players.map(p=>player(p.id,p.name,p.bot,p.difficulty));s.deck=shuffle(cards.map((_,i)=>i));s.discard=[];s.log=[];s.ledger=newLedger();s.shuffles=0;
   s.motion=null;s.receipts=[];s.phase='play';s.turn=s.players[Math.floor(Math.random()*s.players.length)].id;s.pending=null;s.winner=null;s.round=0;
   s.journal={match:s.rev+1,rows:[]};
   for(const p of s.players)draw(s,p,s.rules.start);begin(s);s.rev++;return true;
@@ -375,19 +377,170 @@ export function view(s,who){
       legacy:j?.rows.length>=3?[]:projectedLog(s,j?(j.legacy||[]):s.log,who).filter(e=>e[0]!=='turn').slice(-3)},
     deck:s.deck?.length??0,discard:s.discard||[],shuffles:s.shuffles||0,
     counts,countFrom:s.ledger?.fromTurn??s.round,pending:s.pending,
-    players:s.players.map(p=>({id:p.id,name:p.name,bot:p.bot,sets:p.sets,hand:p.id===who?p.hand:p.hand.length,
+    players:s.players.map(p=>({id:p.id,name:p.name,bot:p.bot,...(p.bot?{difficulty:botDifficulty(p.difficulty)}:{}),sets:p.sets,hand:p.id===who?p.hand:p.hand.length,
       bank:privateBanks&&p.id!==who?null:p.bank})),moves:moves(s,who)};
 }
-export function botMove(s,id){
+export function botMove(s,id,difficulty='normal'){
   const p=by(s,id),all=moves(s,id);if(!all.length)return null;
+  if(difficulty==='medium'||difficulty==='hard')return strategicMove(s,p,all,difficulty==='hard');
   if(s.pending){const veto=all.find(x=>x[0]==='no');if(veto&&(s.pending.effect!=='charge'||s.pending.amount>=3))return veto;
     if(all[0][0]!=='pay')return all[0];const a=assets(p).sort((x,y)=>Number(p.bank.includes(y))-Number(p.bank.includes(x))||cards[y].value-cards[x].value);
     const picked=[];let sum=0;for(const x of a){if(sum>=s.pending.amount)break;picked.push(x);sum+=cards[x].value;}
     for(const x of [...picked])if(sum-cards[x].value>=s.pending.amount){pull(picked,x);sum-=cards[x].value;}
     return ['pay',picked];}
   const completion=m=>{const g=p.sets.find(g=>!full(g)&&g.color===m[2]);return g?(g.cards.length+1)/districts[m[2]][3].length:0;};
-  const rank=m=>({discard:10,breaker:15,steal:12,place:8+completion(m)*3,draw:6,rent:5+(m[5]||0)*0.15,
+  const drawRank=!s.rules.cost.action&&!s.deck.length&&!s.discard.length?-1:6;
+  const rank=m=>({discard:10,breaker:15,steal:12,place:8+completion(m)*3,draw:drawRank,rent:5+(m[5]||0)*0.15,
     debt:5,birthday:5,house:4,hotel:4,bank:categorySafe(m[1])==='money'?4:2,swap:1,end:0,move:-1}[m[0]]??0);
   return all.reduce((best,m)=>rank(m)>rank(best)?m:best,all[0]);
 }
 function categorySafe(id){return cards[id]?category(id):'';}
+
+const bankValue=p=>(p.bank||[]).reduce((sum,id)=>sum+cards[id].value,0);
+function strongestGroup(p,color){
+  return p.sets.reduce((best,g)=>g.color===color&&(!best||g.cards.length>best.cards.length)?g:best,null);
+}
+// Completed colors win the game. A duplicate still earns rent but doesn't score a second time.
+function estateValue(p){
+  const strongest=new Map();
+  let value=0;
+  for(const g of p.sets){
+    const fraction=g.cards.length/districts[g.color][3].length;
+    strongest.set(g.color,Math.max(fraction,strongest.get(g.color)||0));
+    value+=g.cards.length*1.5+rent(g)*.45;
+  }
+  for(const fraction of strongest.values())value+=9*fraction*fraction+(fraction===1?12:0);
+  return value;
+}
+function handValue(p,id){
+  const c=cards[id];
+  if(c.type==='wild')return 12+c.colors.length*.2;
+  if(c.type==='deed')return fullColor(p,c.colors[0])?2:8;
+  if(c.type==='rent')return p.sets.some(g=>c.colors.includes(g.color))?6:3;
+  return ({breaker:15,no:13,steal:11,draw:9,swap:7,debt:6,double:5,birthday:4,house:3,hotel:2,money:0}[c.type]??1);
+}
+function fullColor(p,color){return p.sets.some(g=>g.color===color&&full(g));}
+function chargeValue(p,due){
+  // With a private bank, use the same modest reserve estimate for every opponent.
+  const cash=p.bank===null?3:bankValue(p);
+  const property=p.sets.reduce((sum,g)=>sum+[...g.cards,...g.build].reduce((n,id)=>n+cards[id].value,0),0);
+  const covered=Math.min(due,cash+property);
+  return covered+Math.min(property,Math.max(0,covered-cash))*1.2;
+}
+function strategicPayment(p,collector,due,hard){
+  const available=assets(p),total=available.reduce((sum,id)=>sum+cards[id].value,0);
+  if(total<=due)return available;
+  // A minimal legal payment can exceed the bill by at most one banknote minus one.
+  const cap=Math.min(total,due+Math.max(...available.map(id=>cards[id].value))-1);
+  const best=Array(cap+1);best[0]={loss:0,ids:[]};
+  for(const id of available){
+    const value=cards[id].value,g=p.sets.find(g=>g.cards.includes(id)||g.build.includes(id));
+    let loss=0;
+    if(g){
+      if(g.build.includes(id))loss=4;
+      else{
+        loss=hard?5+6*g.cards.length/districts[g.color][3].length:1;
+        if(full(g))loss+=hard?26+g.build.length*4:5;
+        if(hard&&cards[id].type==='wild')loss+=4;
+        const theirs=strongestGroup(collector,g.color);
+        if(hard&&theirs&&theirs.cards.length+1===districts[g.color][3].length)loss+=9;
+      }
+    }
+    for(let amount=cap;amount>=value;amount--){
+      const prev=best[amount-value];if(!prev)continue;
+      const risk=prev.loss+loss+.04,old=best[amount];
+      if(!old||risk<old.loss)best[amount]={loss:risk,ids:[...prev.ids,id]};
+    }
+  }
+  let payment=null,lowest=Infinity;
+  for(let amount=due;amount<=cap;amount++)if(best[amount]){
+    const cost=best[amount].loss+(amount-due)*(hard?1:8);
+    if(cost<lowest){lowest=cost;payment=best[amount].ids;}
+  }
+  return payment;
+}
+function strategicMove(s,me,all,hard){
+  // Hand identities and deck order never enter the opponent model.
+  const opponents=s.players.filter(p=>p.id!==me.id).map(p=>({id:p.id,sets:p.sets,bank:s.rules.publicBank?p.bank:null}));
+  const goal=s.rules.goal,sets=score(me),cash=bankValue(me),ownValue=estateValue(me);
+  const rival=id=>opponents.find(p=>p.id===id);
+  function tradeValue(other,q){
+    const next=previewTransfer(me,other,q);
+    if(score(next.source)>=goal)return 220;
+    if(score(next.other)>=goal)return -120;
+    return estateValue(next.source)-ownValue+(estateValue(other)-estateValue(next.other))*(hard?.85:.35);
+  }
+  if(s.pending){
+    const q=s.pending,collecting=q.from===me.id,other=rival(collecting?q.targets[0]:q.from),veto=all.find(m=>m[0]==='no');
+    const payment=q.effect==='charge'&&!collecting?strategicPayment(me,other,q.amount,hard):null;
+    if(veto){
+      let worth;
+      if(q.effect==='charge'){
+        worth=collecting?chargeValue(other,q.amount):payment.reduce((n,id)=>n+cards[id].value+(me.bank.includes(id)?0:5),0);
+      }else if(collecting)worth=tradeValue(other,q);
+      else{
+        const next=previewTransfer(other,me,q);
+        worth=ownValue-estateValue(next.other)+(estateValue(next.source)-estateValue(other))*.65;
+        if(score(next.source)>=goal)worth=220;
+      }
+      if(worth>=(hard?5:3))return veto;
+    }
+    return all[0][0]==='pay'?['pay',payment]:all[0];
+  }
+  if(s.ending)return all.reduce((best,m)=>handValue(me,m[1])<handValue(me,best[1])?m:best);
+  const drawPile=s.deck.length+s.discard.length;
+  function rank(m){
+    const [kind,id,target,asset,offer,amount]=m;
+    if(kind==='end')return 0;
+    if(kind==='place'||kind==='move'){
+      const next={...me,bank:[],sets:me.sets.map(g=>({...g,cards:[...g.cards],build:[...g.build]}))};
+      const required=districts[target][3].length,group=me.sets.find(g=>g.color===target&&!full(g));
+      const count=(group?.cards.length||0)+1;
+      if(kind==='move'){
+        const from=me.sets.find(g=>g.cards.includes(id));
+        // Strictly add a completed color. Free moves can never oscillate.
+        if(!hard||count!==required||fullColor(me,target)||full(from))return -1;
+        take(next,id);
+      }
+      put({serial:s.serial},next,id,target);
+      if(score(next)>=goal)return 250;
+      let value=estateValue(next)-ownValue+(kind==='place'?1.5:0);
+      if(hard&&!fullColor(me,target)&&count<required){
+        const missing=required-count;
+        const follow=me.hand.filter(i=>i!==id&&['wild','deed'].includes(cards[i].type)&&cards[i].colors.includes(target)).length;
+        if(follow>=missing&&(!s.rules.cost.place||s.left>missing))value+=sets===goal-1?35:8;
+        else value+=Math.min(follow,missing)*1.1;
+      }
+      if(hard&&kind==='place'&&cards[id].type==='wild')value-=.35;
+      return value;
+    }
+    if(kind==='steal'||kind==='swap'||kind==='breaker'){
+      const gain=tradeValue(rival(target),{effect:kind,target:asset,offer});
+      return gain-(hard&&kind==='breaker'?2.5:.25);
+    }
+    if(kind==='draw')return drawPile?(hard?8.9:6.4)+(me.hand.length<4?1.6:0):-1;
+    if(kind==='debt'||kind==='birthday'||kind==='rent'){
+      const due=kind==='debt'?5:kind==='birthday'?2:amount;
+      const targets=kind==='debt'?[rival(target)]:kind==='rent'&&asset!=='*'?[rival(asset)]:opponents;
+      const pressure=targets.reduce((sum,p)=>sum+chargeValue(p,due),0);
+      if(!pressure)return -1;
+      return Math.min(100,pressure*(hard?1.65:1.1))+.6-(kind==='rent'?offer*(s.rules.cost.rent?2.7:1):0);
+    }
+    if(kind==='house'||kind==='hotel'){
+      const g=me.sets.find(g=>g.gid===target),canBill=me.hand.some(i=>cards[i].type==='rent'&&cards[i].colors.includes(g.color));
+      return 2+(canBill?3:0)+(kind==='hotel'?.6:0);
+    }
+    if(kind==='bank'){
+      const strength=handValue(me,id);
+      const shield=cash<5?Math.min(5-cash,cards[id].value)*.65:0;
+      return 2.1+shield+cards[id].value*.12-strength*(hard?.78:.35);
+    }
+    return -1;
+  }
+  let choice=all[0],highest=-Infinity;
+  for(const move of all){
+    const value=rank(move);
+    if(value>highest){highest=value;choice=move;}
+  }
+  return choice;
+}

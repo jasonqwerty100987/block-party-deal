@@ -1,0 +1,264 @@
+/* A shared tabletop with a permanently visible seat on either side. */
+.at-table .estate-layout{grid-template-columns:minmax(0,1fr) clamp(220px,21vw,330px);grid-template-rows:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"opponent watch" "own history";gap:5px;min-height:0}
+.at-table .table-felt{grid-template-rows:minmax(0,1fr) auto}
+.at-table .estate-panel.own{grid-area:own;display:flex}.at-table .estate-panel.opponent{grid-area:opponent;display:flex}
+.at-table .estate-topline{position:absolute;inset:5px 8px auto;z-index:2;justify-content:space-between;background:none;padding:0;pointer-events:none}
+.at-table .estate-topline .district-title{display:flex;align-items:center;gap:6px;max-width:65%;min-width:0}.at-table .estate-topline .district-label{font-size:10px;letter-spacing:.02em}
+.at-table .district-title h2{margin:0;font-size:clamp(12px,1.6vw,19px);line-height:1.2;white-space:nowrap}
+.estate-panel{position:relative}.at-table .estate-inventory .district-holdings{display:none}.at-table .estate-panel:not(.model-labelled) .district-holdings:has(.deed-chip){display:flex}
+.at-table .watch-bar{grid-area:watch}
+.board-history{grid-area:history;position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;gap:2px;border:1px solid #a8ad94;border-radius:10px;background:#f9f6e9;color:#324438;padding:7px}
+.history-toggle,.review-head{width:100%;display:flex;align-items:center;gap:6px}.history-toggle{color:inherit;background:none;border:0;cursor:pointer;text-align:left;padding:2px}.history-toggle span{margin-left:auto;font-size:.73rem}
+.history-recent{list-style:none;display:grid;gap:2px;margin:3px 0;padding:0}.history-recent li{font:500 .82rem/1.35 var(--sans);border-top:1px solid #d4d1bc;padding:5px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.history-review:not([hidden]){position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;gap:5px;padding:7px;border-radius:inherit;background:#fbf7e8}.review-head{justify-content:space-between}.review-head button,.review-scroll button{border:1px solid #a9ae98;background:#faf7e9;color:#315245;border-radius:5px;font:600 .76rem var(--sans);padding:4px}.review-scroll{overflow:auto;min-height:0;overscroll-behavior:contain;font:500 .84rem/1.4 var(--sans)}.review-scroll h3{margin:6px 0 2px;color:#516650}.review-scroll details,.history-entry{border-bottom:1px solid #d7d2bd;padding:5px 2px;margin:0}.review-scroll p{margin:3px 0}
+.plot-building{font:700 .64rem var(--sans);padding:1px 2px;background:#e6d5b2;color:#53432b;border-radius:2px}.at-table .table-strip{justify-content:center}
+@media(max-width:850px) and (min-height:521px){
+.at-table .estate-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,.95fr) minmax(0,1.05fr) auto;grid-template-areas:"watch" "opponent" "own" "history";gap:3px}
+.at-table .table-felt{grid-template-rows:minmax(0,1fr) auto}
+.at-table .watch-bar{padding:3px}.at-table .watch-heading:not(:has(.restore-follow)){display:none}.at-table .rival-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:3px}.at-table .rival-stats{display:flex;flex-wrap:nowrap;justify-content:space-between}.at-table .rival-tab{padding:3px;gap:2px}
+.board-history{padding:3px 7px;gap:0}.history-recent{gap:0;margin:0}.history-recent li{font-size:.72rem;padding:1px 0}.history-toggle{font-size:.75rem;padding:0}.history-review:not([hidden]){inset:auto 0 0;max-height:42dvh;min-height:160px;border:1px solid #b5b098}
+.at-table .estate-topline .district-title{max-width:66%}.at-table .estate-stats{font-size:10px}
+}
+@media(max-height:520px) and (min-width:560px){
+.at-table #app{grid-template-columns:minmax(0,1fr) clamp(115px,21vw,200px);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"turn turn" "board hand" "board hand"}
+.at-table .estate-layout{grid-template-columns:minmax(0,1fr) clamp(95px,17vw,150px);grid-template-rows:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"opponent watch" "own history";gap:3px}
+.at-table .watch-bar{padding:3px}.at-table .rival-list{flex-direction:column;gap:1px}.at-table .rival-tab{flex-direction:row;gap:0;padding:1px 2px}.at-table .watch-heading{display:none}.at-table .rival-stats>span:not(:nth-child(3)){display:none}
+.board-history{padding:3px}.history-toggle{font-size:10px}.history-toggle svg{display:none}.history-toggle span{font-size:9px}.history-recent li{font-size:10px;padding:3px 0}
+.at-table .estate-stats{padding:1px 3px;font-size:10px}.at-table .district-label{display:none}.at-table .board-top{min-height:36px}.at-table .estate-topline{inset:1px 2px auto}
+}
+.at-table .watch-bar{overflow:hidden}.at-table .watch-bar .rival-list{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);padding:0;gap:3px}
+.at-table .watch-bar .rival-tab{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr);padding:2px 4px;max-height:42px;align-items:center;overflow:hidden}
+.at-table .watch-bar .rival-identity{min-width:0}.at-table .watch-bar .rival-stats{display:flex;gap:4px;flex-wrap:nowrap;font-size:11px}
+.at-table .rival-identity>em{max-width:5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.at-table .rival-stats small{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+@media(max-width:850px) and (min-height:521px){
+.at-table .watch-bar .rival-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-rows:auto}
+.at-table .watch-bar .rival-tab{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:2px 4px}.at-table .watch-bar .rival-stats>span:not(:nth-child(3)){display:none}
+.at-table .watch-bar .rival-identity .avatar,.at-table .watch-bar .rival-identity .view-check{display:none}
+.at-table .watch-bar .rival-identity{display:flex;gap:2px;justify-content:space-between}.at-table .watch-bar .rival-identity em{font-size:9px}.at-table .watch-bar .rival-identity strong{font-size:11px}
+.at-table .estate-stats{min-height:19px}.at-table .estate-topline .state-tag{display:none}.at-table .estate-topline .district-label{font-size:9px}
+}
+@media(max-width:559px) and (max-height:695px){
+.at-table .hand-zone{max-height:118px}.at-table .estate-inventory .district-holdings{display:none}
+.at-table .history-recent li{line-height:1.15;padding:0}.at-table .board-history{padding:2px 4px}
+}
+@media(max-height:520px) and (min-width:560px){
+.at-table .rival-identity .avatar{display:none}.at-table .watch-bar .rival-tab{grid-template-columns:minmax(0,1fr) auto}
+.at-table .watch-bar .rival-identity>em{font-size:0}.at-table .watch-bar .rival-stats>span:not(:nth-child(3)){display:none}
+}
+@media(max-width:559px) and (max-height:695px){
+.at-table .estate-panel .estate-inventory .district-holdings{display:none}.at-table .estate-stats small,.at-table .estate-stats b{font-size:10px}
+.at-table .board-top .turn-id{display:grid;gap:0}.at-table .board-top .turn-id .eyebrow{line-height:1;font-size:8px}
+.at-table .estate-layout .estate-panel .estate-stage{min-height:0;padding:0}
+}
+@media(min-width:851px) and (min-height:521px){
+.at-table .watch-bar .rival-tab{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;gap:1px;padding:2px 7px}
+.at-table .watch-bar .rival-identity{justify-content:flex-start;gap:5px;height:16px}
+.at-table .watch-bar .rival-identity .avatar{width:15px;height:15px}.at-table .watch-bar .rival-identity .view-check{margin-left:auto}
+.at-table .watch-bar .rival-stats{justify-content:space-between;line-height:1.05}
+.at-table .watch-bar .rival-stats b{font-size:11px}
+}
+
+/* On a phone, give the two streets the space above a compact, browsable hand. */
+@media (max-width: 600px) and (orientation: portrait) {
+  body.at-table #app {
+    grid-template-rows: auto minmax(0, 1fr) clamp(137px, 22dvh, 174px);
+  }
+  .at-table .hand-zone { max-height: none; }
+  .at-table .watch-bar:has(.rival-tab:only-child):not(:has(.restore-follow)) { display: none; }
+  .at-table .history-recent li:nth-child(n+2) { display: none; }
+  .at-table .hand .hand-card {
+    flex-basis: clamp(136px, 38vw, 176px);
+    min-height: 0;
+    padding: 4px 6px;
+    overflow: hidden;
+  }
+  .at-table .estate-panel .estate-topline {
+    position: static;
+    flex: none;
+    padding: 2px 6px;
+    background: var(--stage-top);
+  }
+}
+
+/* A compact printed face keeps its artwork beside the title on short cards. */
+@media (max-width: 600px) and (orientation: portrait),
+       (min-width: 741px) and (min-height: 521px) and (max-height: 700px) {
+  .at-table .hand .hand-card {
+    grid-template-columns: clamp(36px, 10vw, 48px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(32px, 1fr) auto auto;
+    column-gap: 5px;
+  }
+  .at-table .hand .hc-top,
+  .at-table .hand .face-rule,
+  .at-table .hand .rent-strips,
+  .at-table .hand .card-colors { grid-column: 1 / -1; }
+  .at-table .hand .hc-art {
+    display: grid;
+    grid-area: 2 / 1;
+    width: 100%;
+    height: 100%;
+    max-height: 48px;
+    padding: 2px;
+    border-radius: 5px;
+    background: radial-gradient(ellipse, color-mix(in srgb, var(--stripe) 28%, #fff8e3), transparent 75%);
+  }
+  .at-table .hand .hc-art svg { max-width: 100%; max-height: 100%; }
+  .at-table .hand .hand-card strong {
+    grid-area: 2 / 2;
+    align-self: center;
+    text-align: start;
+    margin: 2px 0;
+    overflow-wrap: anywhere;
+    line-height: 1.12;
+  }
+  .at-table .hand .face-rule {
+    grid-row: 3;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .at-table .hand .hand-card:has(.rent-strips) .face-rule { display: none; }
+  .at-table .hand .rent-strips, .at-table .hand .card-colors { grid-row: 4; margin-top: 2px; }
+}
+
+.seat-name {display: none;}
+@media (max-width: 600px) and (orientation: portrait) {
+  .at-table #app {--gap: 6px; grid-template-rows: auto minmax(0,1fr) clamp(133px,20dvh,163px);}
+  .at-table .table-felt {
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-rows: auto minmax(0,1fr) minmax(0,1fr) auto;
+    grid-template-areas: "watch watch" "opponent opponent" "own own" "history piles";
+    gap: 5px;
+  }
+  .at-table .estate-layout {display: contents;}
+  .at-table .table-felt:has(.rival-tab:only-child):not(:has(.restore-follow)) {
+    grid-template-rows: minmax(0,1fr) minmax(0,1fr) auto;
+    grid-template-areas: "opponent opponent" "own own" "history piles";
+  }
+  .at-table .estate-panel:is(.own,.opponent) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-rows: auto minmax(0,1fr) auto;
+    grid-template-areas: "identity stats" "stage stage" "holdings holdings";
+    background: var(--stage-top);
+  }
+  .at-table .estate-panel .estate-topline,.at-table .estate-panel .estate-inventory {display: contents;}
+  .at-table .estate-panel .district-title {
+    grid-area: identity; max-width: none; min-width: 0; padding-left: 8px; gap: 5px; pointer-events: auto;
+  }
+  .at-table .district-title .district-label {flex: none; font-size: .72rem;}
+  .at-table .estate-panel .district-actions,.at-table .seat-plain-name {display: none;}
+  .at-table .seat-name {
+    display: flex; align-items: center; gap: 3px; max-width: 100%; min-height: 34px;
+    padding: 0 3px; border: 0; background: transparent; color: #253c32; font: 700 .98rem/1.15 var(--serif);
+  }
+  .seat-name span {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+  .seat-name i {font: 600 1.1rem/1 var(--sans); color: var(--accent);}
+  .at-table .estate-panel .estate-stats {
+    grid-area: stats; align-self: center; gap: clamp(4px,1.6vw,11px);
+    padding: 0 7px 0 2px; background: transparent; border: 0; font-size: .75rem;
+  }
+  .at-table .estate-panel .estate-stats small,.at-table .estate-panel .estate-stats b {font-size: .75rem; line-height: 1.2;}
+  .at-table .estate-panel .estate-stats .icon {display: none;}
+  .at-table .estate-panel .bank-stat {min-height: 30px; border: 0; padding: 0 3px; background: transparent;}
+  .at-table .estate-panel .estate-stage {grid-area: stage; min-height: 0;}
+  .at-table .estate-panel .district-holdings {grid-area: holdings;}
+  .at-table .estate-stage::before {opacity: .17;}
+  .at-table .board-history {
+    align-self: stretch; justify-content: center; min-width: 0;
+    border: 0; border-radius: 6px; background: transparent; padding: 1px 2px;
+  }
+  .at-table .history-toggle {gap: 4px; font-size: .79rem;}
+  .at-table .history-toggle span {margin-left: 3px; font-size: .72rem;}
+  .at-table .history-replay {min-height: 26px; padding: 3px 5px; background: transparent; border: none;}
+  .at-table .history-replay span {display: none;}
+  .at-table .history-recent {
+    display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; gap: 0;
+  }
+  .at-table .board-history .history-recent li {
+    display: block; flex: 0 0 100%; min-width: 0; border: 0; padding: 0 2px; scroll-snap-align: start; font-size: .76rem;
+  }
+  .at-table .board-history .history-review:not([hidden]) {
+    right: auto; width: calc(100vw - 14px); max-height: min(55dvh,370px); z-index: 5; box-shadow: 0 5px 18px #183b352e;
+  }
+  .at-table .table-strip {grid-area: piles; align-self: center;}
+  .at-table .table-reference {gap: 0; padding: 0 4px; border: 1px solid #b9bea7; border-radius: 7px; background: #f9f6e9;}
+  .at-table .table-tool {
+    flex-flow: column; min-width: 36px; min-height: 37px; gap: 0; padding: 3px 5px;
+    background: none; border: 0; box-shadow: none; font-size: .71rem; line-height: 1.15;
+  }
+  .at-table .table-tool .icon {display: none;}
+  .at-table .table-tool b {order: -1; background: none; padding: 0; font-size: .85rem;}
+  .at-table .table-tool[data-do=counter] .icon {display: block; width: 16px; height: 16px;}
+  .at-table .hand-zone .hand-card {box-shadow: 0 1px 0 #b8aa8e;}
+}
+@media (max-width: 365px) and (orientation: portrait) {
+  .at-table .estate-panel .district-label {font-size: 0; gap: 0;}
+  .at-table .estate-panel .estate-stats {gap: 4px;}
+}
+
+.table-tool .tool-short {display: none;}
+@media (max-width: 600px) and (orientation: portrait) {
+  .at-table .table-tool .tool-short {display: inline;}
+  .at-table .table-tool .tool-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .at-table .history-toggle b {white-space: nowrap;}
+}
+@media (max-width: 365px) and (orientation: portrait) {
+  .at-table .board-top .action-pips,.at-table .history-toggle>span {display: none;}
+  .at-table .hand .hand-card {flex-basis: 156px;}
+  .at-table .hand-controls>span {display: none;}
+}
+.at-table .board-top.victory::after {content: none;}
+
+/* Keep the skyline clear of player controls and anchor each label to its own roof. */
+@media (min-width:601px), (orientation:landscape) {
+  .at-table .estate-panel .estate-topline {position:static;flex:none;padding:2px 8px;background:var(--stage-top);}
+}
+.at-table .district-actions {pointer-events:auto;}
+.estate-stage .plot-label {
+  z-index:1;max-width:var(--roof-width,142px);box-sizing:border-box;overflow:hidden;
+  border-radius:6px;padding:3px 6px;border-inline-start-width:4px;
+  box-shadow:0 1px 1px #54634d4d,0 2px 6px #33433821;
+}
+.plot-label .plot-full-name {min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.plot-glyph {display:none;}
+.plot-label .plot-data i {font-style:normal;}
+.plot-name .plot-building {display:inline-flex;align-items:center;gap:2px;flex:none;}
+.plot-name .plot-building .icon {color:#77531c;}
+.plot-line {z-index:0;background:#596f5ba8;}
+.estate-stage:is([data-density=compact],[data-density=slim],[data-density=inline]) .plot-label {padding:2px 4px;gap:1px;font-size:.73rem;}
+.estate-stage:is([data-density=compact],[data-density=slim],[data-density=inline]) :is(.plot-building span,.plot-data i) {display:none;}
+.estate-stage:is([data-density=compact],[data-density=slim],[data-density=inline]) .plot-name {gap:2px;}
+.estate-stage:is([data-density=compact],[data-density=slim],[data-density=inline]) .plot-building {padding:0;background:none;}
+.estate-stage:is([data-density=compact],[data-density=slim],[data-density=inline]) .plot-data {gap:3px;font-size:.71rem;}
+.estate-stage:is([data-density=compact],[data-density=slim],[data-density=inline]) .plot-data span {padding-inline-start:3px;}
+.estate-stage:is([data-density=compact],[data-density=slim],[data-density=inline]) :is(.plot-request,.plot-charge) {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;}
+.estate-stage[data-density=slim] .plot-label {display:flex;align-items:center;gap:3px;min-height:20px;}
+.estate-stage[data-density=slim] .plot-full-name,.estate-stage[data-density=slim] .plot-name>.icon {display:none;}
+.estate-stage[data-density=slim] .plot-glyph {display:inline-flex;}
+.estate-stage[data-density=slim] .plot-data {gap:2px;}
+.estate-stage[data-density=slim] .plot-building .icon {width:10px;}
+.estate-stage:is([data-density=slim],[data-density=compact],[data-density=inline]) .plot-data span {padding-inline-start:0;border:0;}
+.estate-stage[data-density=slim] .plot-label {padding-inline:2px;}
+.estate-stage .plot-charge {font-size:.7rem;}
+.estate-stage .plot-label {grid-template-columns:minmax(0,1fr);}
+.estate-stage .plot-name,.estate-stage .plot-data {min-width:0;}
+.estate-stage .plot-data {gap:2px;justify-content:space-between;}
+.estate-stage[data-density=compact] .plot-label {padding-inline:2px;}
+.estate-stage .plot-pin.collecting .plot-data span {color:#663a0a;background:#ffe09b;border-radius:3px;}
+
+
+/* On short phones, share the two views according to the number of streets. */
+@media (max-width: 600px) and (max-height: 690px) and (orientation: portrait) {
+  .at-table .table-felt {--away:1fr;--home:1fr;grid-template-rows:auto minmax(0,var(--away)) minmax(0,var(--home)) auto;}
+  .at-table .table-felt:has(.own .plot-pin:nth-child(6)):not(:has(.opponent .plot-pin:nth-child(4))) {--home:1.42fr;--away:.83fr;}
+  .at-table .table-felt:has(.opponent .plot-pin:nth-child(6)):not(:has(.own .plot-pin:nth-child(4))) {--away:1.42fr;--home:.83fr;}
+  .at-table .table-felt:has(.rival-tab:only-child):not(:has(.restore-follow)) {grid-template-rows:minmax(0,var(--away)) minmax(0,var(--home)) auto;}
+}
+
+.estate-stage[data-density=inline] .plot-label {display:flex;align-items:center;gap:4px;min-height:22px;}
+.estate-stage[data-density=inline] .plot-name {min-width:0;}
+.estate-stage[data-density=inline] .plot-data {flex:none;}

@@ -9,7 +9,7 @@ const fixed={
   swap:['Swap 1 loose deed each with an opponent.','与对手各出一张未成套地契交换。'],
   breaker:['Take a full set, buildings included.','拿走对手一套完整地产及其建筑。'],
   no:['Cancel an action against you or counter a veto.','拒绝针对你的行动，或反制拒绝牌。'],
-  double:['Play with a rent card to double its charge.','随租金牌打出，本次租金翻倍。'],
+  double:['Play with any Rent card for ×2 rent.','搭配任意租金牌，本次租金 ×2。'],
   house:['Build on a full street. Add Ⓜ3 rent.','建在完整街区，租金加 Ⓜ3。'],
   hotel:['Build after a house. Add another Ⓜ4 rent.','建在已有房屋的街区，租金再加 Ⓜ4。']
 };
@@ -37,6 +37,6 @@ export function effectNote(id,lang){
   if(c.type==='deed')return zh?'按组内地契张数从左到右读租金。你可以用相应的租金牌向对手收租。':'Read the rent scale from left to right by deed count. Use a matching rent card to collect.';
   if(c.type==='house'||c.type==='hotel')return buildingRestriction(lang);
   if(c.type==='rent')return zh?'按当前地组和建筑计算租金。收租后，对手可以出拒绝牌，或从自己的桌面资产中选择付款。':'Rent includes buildings. Each opponent can play a veto or choose which table assets to pay with.';
-  if(c.type==='double')return zh?'一张让租金 ×2，两张让租金 ×4。可从这张牌或租金牌开始搭配。':'One doubles the rent, two quadruple it. Start with this card or a rent card.';
+  if(c.type==='double')return zh?'选自己的一个匹配地组，未成套也能收租。搭配一张翻倍牌收 ×2，两张收 ×4。默认每张打出的牌各扣 1 次行动。':'Choose a matching property group you own, even an incomplete one. One Double Rent gives ×2, two give ×4. By default each card uses one action.';
   return '';
 }

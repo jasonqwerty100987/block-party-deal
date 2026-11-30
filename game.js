@@ -26,7 +26,7 @@ export const costs=['bank','place','action','rent','build','move'];
 export const botDifficulties=['normal','medium','hard'];
 export const botDifficulty=value=>botDifficulties.includes(value)?value:'normal';
 export const bankTypes=['money','action','rent','build','deed','wild'];
-export const defaults={draw:2,empty:5,hand:7,actions:3,start:5,goal:3,repeatSets:true,publicBank:true,cost:{bank:true,place:true,action:true,rent:true,build:true,move:false},bank:{money:true,action:true,rent:true,build:true,deed:false,wild:false}};
+export const defaults={draw:2,empty:5,hand:7,actions:3,start:5,goal:3,repeatSets:true,publicBank:true,cost:{bank:true,place:true,action:true,rent:true,double:true,build:true,move:false},bank:{money:true,action:true,rent:true,build:true,deed:false,wild:false}};
 export const limits={draw:[1,8],empty:[1,10],hand:[1,15],actions:[1,10],start:[1,10],goal:[1,5]};
 export function rulesFrom(raw={}){
   const r=structuredClone(defaults);
@@ -137,7 +137,13 @@ export function rentAfterPlacement(p,color){
   const open=p.sets.find(g=>g.color===color&&!full(g));
   return districts[color][3][open?.cards.length||0];
 }
-function cost(s,kind,n=1){return s.rules.cost[kind]?n:0;}
+export function actionCost(s,kind,boost=0){
+  if(['end','pay','accept','pass','no','discard'].includes(kind))return 0;
+  const key=['house','hotel'].includes(kind)?'build':
+    ['draw','debt','birthday','steal','swap','breaker'].includes(kind)?'action':kind;
+  if(!s.rules.cost[key])return 0;
+  return kind==='rent'&&s.rules.cost.double!==false?1+boost:1;
+}
 // A compact command is also the UI's description of a legal choice.
 export function moves(s,who){
   if(s.phase!=='play')return [];
@@ -151,7 +157,7 @@ export function moves(s,who){
   if(s.turn!==who)return [];
   if(s.ending)return p.hand.map(id=>['discard',id]);
   const out=[['end']],others=s.players.filter(x=>x!==p);
-  const can=(k,n=1)=>s.left>=cost(s,k,n);
+  const can=(kind,boost=0)=>s.left>=actionCost(s,kind,boost);
   for(const id of p.hand){
     const {type,colors:cs,value}=cards[id];
     if(can('bank')&&s.rules.bank[category(id)]&&value>0)out.push(['bank',id]);
@@ -171,7 +177,7 @@ export function moves(s,who){
     if(type==='rent'){
       const doubles=p.hand.filter(x=>cards[x].type==='double').length;
       for(const g of p.sets.filter(g=>cs.includes(g.color)))for(let boost=0;boost<=doubles;boost++){
-        if(!can('rent',1+boost))continue;
+        if(!can('rent',boost))continue;
         for(const target of cs.length===2?['*']:others.map(t=>t.id))out.push(['rent',id,g.gid,target,boost,rent(g)*2**boost]);
       }
     }
@@ -259,12 +265,11 @@ export function act(s,who,m){
   else if(k==='discard'){recordPlay(s,who,id);event(s,'played',p.name,k,id,who);pull(p.hand,id);s.discard.push(id);if(p.hand.length<=s.rules.hand)next(s);}
   else{
     if(k!=='move'){recordPlay(s,who,id,k==='bank'&&s.rules.publicBank===false);pull(p.hand,id);}
-    const kind=['bank','place','move','rent'].includes(k)?k:['house','hotel'].includes(k)?'build':'action';
-    s.left-=cost(s,kind,k==='rent'?1+m[4]:1);
+    s.left-=actionCost(s,k,m[4]);
     if(k==='bank')p.bank.push(id);
     else if(k==='place')put(s,p,id,m[2]);
     else if(k==='move'){played.fromGroup=p.sets.find(g=>g.cards.includes(id)).gid;take(p,id);put(s,p,id,m[2]);}
-    else if(kind==='build')p.sets.find(g=>g.gid===m[2]).build.push(id);
+    else if(k==='house'||k==='hotel')p.sets.find(g=>g.gid===m[2]).build.push(id);
     else{
       s.discard.push(id);
       if(k==='draw'){const before=p.hand.length;draw(s,p,2);played.received=p.hand.length-before;}
@@ -538,7 +543,8 @@ function strategicMove(s,me,all,hard){
       const targets=kind==='debt'?[rival(target)]:kind==='rent'&&asset!=='*'?[rival(asset)]:opponents;
       const pressure=targets.reduce((sum,p)=>sum+chargeValue(p,due),0);
       if(!pressure)return -1;
-      return Math.min(100,pressure*(hard?1.65:1.1))+.6-(kind==='rent'?offer*(s.rules.cost.rent?2.7:1):0);
+      const boostPenalty=kind==='rent'?offer+1.7*(actionCost(s,'rent',offer)-actionCost(s,'rent')):0;
+      return Math.min(100,pressure*(hard?1.65:1.1))+.6-boostPenalty;
     }
     if(kind==='house'||kind==='hotel'){
       const g=me.sets.find(g=>g.gid===target),canBill=me.hand.some(i=>cards[i].type==='rent'&&cards[i].colors.includes(g.color));

@@ -7,7 +7,7 @@ import {replaceMarkup,updateTable,districtDetail,seatDetails,bankDetails,pileDet
 
 import {motionMode,reducedMotion,setMotionMode} from './motion.js';
 import {captureFlightOrigins,animateEvents,latestEffects} from './turn-fx.js';
-import {renderOptions,paymentMarkup,reactionPreview,responseOptions,receiptDetails,capturePicks,animatePicks,tuckPick} from './choices.js';
+import {renderOptions,rentPlayHint,paymentMarkup,reactionPreview,responseOptions,receiptDetails,capturePicks,animatePicks,tuckPick} from './choices.js';
 import {cardMoves,responsePrompt,responseStep,suggestedPayment,pickDraft} from './choice-model.js';
 import {historyPanel,renderHistory} from './history-panel.js';
 import {draftState,markDraft} from './board-draft.js';
@@ -404,14 +404,17 @@ function drawModal(){
  if(m.kind==='config'){
   h=t('House rules','房间规则');const lock=!m.edit,r=lock?(state()?.rules||m.draft):m.draft;
   const checks=(base,keys)=>'<div class="rule-tokens">'+keys.map(k=>'<label><input type="checkbox" data-rule="'+base+'.'+k+'" '+(r[base][k]?'checked':'')+' '+(lock?'disabled':'')+'><span><i>'+icon('check',13)+'</i>'+t(...ruleLabels[k])+'</span></label>').join('')+'</div>';
-  const rulePair=(key,title,options)=>'<fieldset class="privacy rule-privacy"><legend>'+title+'</legend>'+options.map(([value,symbol,label])=>'<label><input type="radio" name="'+key+'" data-rule="'+key+'" value="'+value+'" '+((r[key]!==false)===value?'checked':'')+' '+(lock?'disabled':'')+'><span>'+icon(symbol,22)+label+'<i>'+icon('check',13)+'</i></span></label>').join('')+'</fieldset>';
-  const sets=rulePair('repeatSets',t('Which complete sets count?','同种建筑如何计套？'),[[true,'blocks',t('Count every set','每套都算')],[false,'flag',t('Once per building type','每种只算一套')]]);
-  const privacy=rulePair('publicBank',t('Bank visibility','银行可见范围'),[[true,'people',t('Public at the table','全桌公开')],[false,'user',t('Owner only','仅本人可见')]]);
+  const ruleOptions=(key,title,options,current=r[key]!==false)=>'<fieldset class="privacy rule-privacy"><legend>'+title+'</legend>'+options.map(([value,symbol,label])=>'<label><input type="radio" name="'+key+'" data-rule="'+key+'" value="'+value+'" '+(current===value?'checked':'')+' '+(lock?'disabled':'')+'><span>'+icon(symbol,22)+label+'<i>'+icon('check',13)+'</i></span></label>').join('')+'</fieldset>';
+  const sets=ruleOptions('repeatSets',t('Which complete sets count?','同种建筑如何计套？'),[[true,'blocks',t('Count every set','每套都算')],[false,'flag',t('Once per building type','每种只算一套')]]);
+  const privacy=ruleOptions('publicBank',t('Bank visibility','银行可见范围'),[[true,'people',t('Public at the table','全桌公开')],[false,'user',t('Owner only','仅本人可见')]]);
+  const rentBilling=ruleOptions('rentBilling',t('Actions per rent charge','收租消耗几次行动？'),[
+    ['card','cards',t('1 per card','每张牌 1 次')],['charge','key',t('1 even with boosts','含翻倍共 1 次')],['free','bolt',t('Free','收租免费')]
+  ],!r.cost.rent?'free':r.cost.double===false?'charge':'card');
   const counters=Object.entries(limits).map(([k,[lo,hi]])=>{
     const label=t(...ruleLabels[k]),adjust=(direction,glyph)=>'<button type="button" data-do="rule-'+direction+'-'+k+'" aria-label="'+t(direction==='up'?'Increase ':'Decrease ',direction==='up'?'增加':'减少')+label+'" '+(lock?'disabled':'')+'>'+glyph+'</button>';
     return '<div class="rule-counter"><label for="rule-'+k+'">'+label+'</label><div>'+adjust('down','−')+'<input id="rule-'+k+'" type="number" data-rule="'+k+'" min="'+lo+'" max="'+hi+'" value="'+r[k]+'" '+(lock?'disabled':'')+'>'+adjust('up','+')+'</div></div>';
   }).join('');
-  body=sets+'<div class="number-grid">'+counters+'</div>'+privacy+'<h3>'+t('Uses an action','消耗行动次数')+'</h3>'+checks('cost',costs)+'<h3>'+t('Allowed in the bank','允许存入银行')+'</h3>'+checks('bank',bankTypes)+'<p class="muted">'+t('Zero-value deeds cannot pay debts. Double-rent cards use the rent action setting.','零面值地契无法抵债。双倍租金牌跟随租金牌的行动计费设置。')+'</p>'+(lock?'':'<div class="actions">'+btn('resetRules',t('Reset to defaults','恢复默认'),'secondary')+btn('saveRules',t('Save rules','保存规则'),'primary')+'</div>');
+  body=sets+'<div class="number-grid">'+counters+'</div>'+privacy+rentBilling+'<h3>'+t('Uses an action','消耗行动次数')+'</h3>'+checks('cost',costs.filter(k=>k!=='rent'))+'<h3>'+t('Allowed in the bank','允许存入银行')+'</h3>'+checks('bank',bankTypes)+'<p class="muted">'+t('Zero-value deeds cannot pay debts.','零面值地契无法抵债。')+'</p>'+(lock?'':'<div class="actions">'+btn('resetRules',t('Reset to defaults','恢复默认'),'secondary')+btn('saveRules',t('Save rules','保存规则'),'primary')+'</div>');
  }
  if(m.kind==='qr'){h=t('Scan to join','扫码入座');body='<div class="invite-qr">'+(m.svg||t('Generating…','生成中…'))+'</div><div class="qr-code">'+esc(game.code)+'</div><p class="center-text">'+t('Scan with your phone camera.','使用手机相机扫描二维码。')+'</p>'+btn('copy',icon('copy',17)+t('Copy invite link','复制邀请链接'),'secondary full-width');}
  if(m.kind==='copy'){h=t('Invite link','邀请链接');body='<input id="manual-copy" readonly value="'+esc(copyValue)+'">';}
@@ -427,11 +430,11 @@ function drawModal(){
    const note=effectNote(id,lang);
    const unavailable=g?.phase==='won'?t('The game has ended.','本局已结束。'):g?.pending?t('Waiting for the current response.','正在等待当前交易的回应。'):g?.turn!==game?.id?t('You can play on your turn.','轮到你时可以出牌。'):g?.left===0?t('No actions left this turn.','本回合的行动次数已用完。'):t('No legal play for this card on this table yet.','当前桌面没有符合条件的出法。');
    let tip='';
-   if(handCard&&g.phase==='play'&&g.turn===game.id&&!g.pending&&!g.ending&&options.every(o=>o.move[0]==='bank')){
-     if(c.type==='double')tip=!you().hand.some(i=>cards[i].type==='rent')?t('Pair this with a rent card in your hand.','需要手中有租金牌才能搭配。'):g.rules.cost.rent&&g.left<2?t('You need two actions for rent plus one Double Rent.','租金牌加一张双倍牌需要两次行动。'):t('Lay a district matching one of your rent cards first.','先铺出与手中租金牌匹配的街区。');
-     else if(c.type==='no')tip=t('Keep this to respond when someone targets you.','留在手中，可在对手对你使用行动牌时反制。');
+   const playing=handCard&&g.phase==='play'&&g.turn===game.id&&!g.pending&&!g.ending;
+   if(playing&&(c.type==='double'||c.type==='rent'))tip=rentPlayHint(g,you(),id,options);
+   else if(playing&&options.every(o=>o.move[0]==='bank')){
+     if(c.type==='no')tip=t('Keep this to respond when someone targets you.','留在手中，可在对手对你使用行动牌时反制。');
      else if(g.left===0)tip=t('You have used all your actions this turn.','本回合的行动次数已用完。');
-     else if(c.type==='rent')tip=t('First lay a deed in one of the matching colors.','先放置一张对应颜色的地契，才能收租。');
      else if(c.type==='house'||c.type==='hotel')tip=t('You have no eligible street for this building.','目前没有可以放置这栋建筑的街区。');
      else if(['steal','swap','breaker'].includes(c.type))tip=t('There is no eligible trade on the table yet.','桌面上还没有符合条件的交易对象。');
    }
@@ -445,7 +448,7 @@ function drawModal(){
    }else{
      body='<div class="play-layout read-layout"><div class="card-reference">'+print+'</div><div class="read-notes">'+
        (colors&&!info?'<div class="inspect-colors">'+colors+'</div>':'')+
-       (handCard||moveWild?'<p>'+unavailable+'</p>':'')+'</div></div>';
+       (handCard||moveWild?'<p>'+(tip||unavailable)+'</p>':'')+'</div></div>';
    }
  }
  if(m.kind==='reaction'){
@@ -660,7 +663,10 @@ document.addEventListener('input',e=>{const el=e.target;if(el.id==='nick')name=e
    const value=el.value+'%';el.previousElementSibling.textContent=value;el.setAttribute('aria-valuetext',value);
    sheet._markup=null;header();
  }
- if(el.dataset.rule){const [k,v]=el.dataset.rule.split('.');if(v)modal.draft[k][v]=el.checked;else if(el.type==='radio'){if(el.checked)modal.draft[k]=el.value==='true';}else modal.draft[k]=el.valueAsNumber;}
+ if(el.dataset.rule==='rentBilling'){
+   modal.draft.cost.rent=el.value!=='free';
+   modal.draft.cost.double=el.value==='card';
+ }else if(el.dataset.rule){const [k,v]=el.dataset.rule.split('.');if(v)modal.draft[k][v]=el.checked;else if(el.type==='radio'){if(el.checked)modal.draft[k]=el.value==='true';}else modal.draft[k]=el.valueAsNumber;}
 });
 sheet.addEventListener('change',e=>{if(e.target.dataset.volume==='effects')mixer.cue([{kind:'bank'}]);});
 sheet.addEventListener('keydown',e=>{

@@ -6,6 +6,26 @@ import {actionCost,placementPreview,orderedDestinations,groupOf,suggestedMove,su
 import {deedLabel,districtChanges,isTrade,receiverHolding,targetHoldings,tradeHoldings,tradePrompt,tradeResult} from './trade-view.js';
 
 const M=n=>'Ⓜ '+n,by=(s,id)=>s.players.find(p=>p.id===id);
+export function rentPlayHint(s,me,id,options){
+ const fromDouble=cards[id].type==='double';
+ const rentCards=fromDouble?me.hand.filter(i=>cards[i].type==='rent'):[id];
+ if(!rentCards.length)return t('Keep this card until you have a Rent card to pair with it.','先留在手里，等拿到租金牌再一起打出。');
+ const colors=new Set(rentCards.flatMap(i=>cards[i].colors));
+ if(!me.sets.some(g=>colors.has(g.color))){
+   if(colors.size===2){
+     const [a,b]=[...colors].map(dName);
+     return t('First lay a deed for '+a+' or '+b+'. One deed is enough.','先铺一张'+a+'或'+b+'的地契，就能收租。');
+   }
+   return t('Lay a deed matching one of your Rent cards. A single deed can earn rent.','先铺一张与手中租金牌同色的地契，就能收租。');
+ }
+ const held=me.hand.filter(i=>cards[i].type==='double').length;
+ const available=options.reduce((max,o)=>o.move[0]==='rent'?Math.max(max,o.move[4]):max,0);
+ if(available>=held)return '';
+ const next=available+1,need=actionCost(s,'rent',next);
+ if(s.left>=need)return '';
+ const amount='×'+2**next;
+ return t(amount+' rent needs '+need+' actions. You have '+s.left+' left.',amount+' 租金需要 '+need+' 次行动，你还剩 '+s.left+' 次。');
+}
 const colors=['#9fbea0','#dba873','#cf949a','#9cb5ce','#b69bc0'];
 const chip=(tone,text,symbol='')=>'<span class="choice-chip" style="--tone:'+tone+'">'+(symbol?icon(symbol,13):'<i></i>')+esc(text)+'</span>';
 const districtChip=color=>chip(districts[color][2],dName(color));
@@ -96,7 +116,10 @@ function faceChoice(id,sub){
 function describePick(s,me,key,o){
  const [kind,id,a,b,n]=o.move;
  if(key==='base')return faceChoice(id,faceTitle(id));
- if(key==='boost')return {label:n===2?t('Quadruple rent','四倍租金'):n?t('Double rent','双倍租金'):t('Base rent','基础租金'),sub:M(o.move[5])+t(' per player',' / 人'),art:'<strong class="pick-times">×'+2**n+'</strong>',tone:'#e4b663',corner:n+t(n===1?' boost':' boosts',' 张加倍牌')};
+ if(key==='boost'){
+   const cost=actionCost(s,'rent',n);
+   return {label:n===2?t('Quadruple rent','四倍租金'):n?t('Double rent','双倍租金'):t('Base rent','基础租金'),sub:M(o.move[5])+t(' per player',' / 人'),art:'<strong class="pick-times">×'+2**n+'</strong>',tone:'#e4b663',corner:cost+t(cost===1?' action':' actions',' 次行动')};
+ }
  if(key==='target'){
    const p=by(s,kind==='rent'?b:a);
    if(!p)return {label:t('All opponents','所有对手'),sub:t('Each pays','每人应付')+' '+M(o.move[5]),tone:'#d6b976',art:icon('people',38),corner:''};

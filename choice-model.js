@@ -1,4 +1,5 @@
 import {assets,cards,districts,full,score,previewTransfer,rent,rentAfterPlacement} from './game.js';
+export {actionCost} from './game.js';
 
 export const valueOf=ids=>ids.reduce((n,id)=>n+cards[id].value,0);
 export const groupOf=(p,id)=>p.sets.find(g=>g.cards.includes(id)||g.build.includes(id));
@@ -13,10 +14,6 @@ export function responsePrompt(s,me){
   if(s.phase!=='play'||s.pending?.reply!==me.id||!s.moves.length)return null;
   if(s.moves.length===1&&s.moves[0][0]==='pay'&&assets(me).length)return 'payment';
   return 'reaction';
-}
-export function actionCost(s,k,boost=0){
-  const key=['bank','move','place','rent'].includes(k)?k:['house','hotel'].includes(k)?'build':'action';
-  return !['pay','accept','pass','no','discard'].includes(k)&&s.rules.cost[key]?(k==='rent'?1+boost:1):0;
 }
 // put() always fills the first incomplete group of the chosen color.
 export function placementPreview(p,move,rules){

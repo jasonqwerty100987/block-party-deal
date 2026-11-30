@@ -1,5 +1,5 @@
 import {districts,groupsForGoal} from './game.js';
-import {beatSeconds,scheduleScoreStep} from './score.js';
+import {beatSeconds,openingStep,scoreBuses,scheduleScoreStep} from './score.js';
 import {playCardSounds} from './card-sounds.js';
 
 export function tableTension(s){
@@ -45,7 +45,7 @@ export class TableAudio{
     this.music=volume('music',.6);
     this.effects=volume('effects',.75);
     this.visible=true;this.playing=false;this.target=0;
-    this.step=0;this.clock=null;this.idle=null;this.intensity=silence();
+    this.step=null;this.clock=null;this.idle=null;this.intensity=silence();
     this.musicLine=silence();this.effectsLine=silence();
   }
   save(){
@@ -61,7 +61,7 @@ export class TableAudio{
         const ctx=new Audio();
         const gain=(output,level)=>{const g=ctx.createGain();g.gain.value=level;g.connect(output);return g;};
         this.musicOut=gain(ctx.destination,0);this.effectsOut=gain(ctx.destination,0);
-        this.buses={base:gain(this.musicOut,1),motion:gain(this.musicOut,0),accent:gain(this.musicOut,0)};
+        this.buses=scoreBuses(ctx,this.musicOut);
         this.ctx=ctx;
         ctx.onstatechange=()=>this.sync();
         this.mixLayers();
@@ -89,7 +89,7 @@ export class TableAudio{
   }
   scene(playing,tension=0){
     if(playing&&!this.playing&&!this.clock){
-      this.step=0;this.next=null;
+      this.next=null;
       if(this.ctx){
         const now=this.ctx.currentTime;
         for(const bus of [this.buses.motion,this.buses.accent]){
@@ -122,6 +122,7 @@ export class TableAudio{
   }
   tick(){
     if(this.ctx.state!=='running')return;
+    this.step??=openingStep(this.storage);
     const now=this.ctx.currentTime,interval=beatSeconds/4;
     // If the UI stalls, skip missed subdivisions on the existing musical grid.
     if(this.next<now){

@@ -1,4 +1,5 @@
 import {Table,loadScript} from './net.js';
+import {TableAudio,tableTension} from './audio.js';
 import {districts,cards,assets,matchMove,score,category,defaults,limits,costs,bankTypes,rulesFrom,botDifficulties} from './game.js';
 import {brand,icon,esc,lang,t,switchLang,showcase,title,verb,dName,miniCard,typeBadge,faceTitle,rentScale,types,difficultyName} from './ui.js';
 
@@ -21,7 +22,8 @@ let tab=invite?'join':'host',name=localStorage.getItem('bp-name')||'',code=invit
 let localRules=rulesFrom(),roomAI=null,game=null,working=false,modal=null,err='',timer,qrPromise,copyValue='';
 let cameras={},opponentFocus={},focusBeforeFallback=null;
 let victoryMatch=null,frameRev=null,frameMatch=null,dealOnEntry=false,reading=null,interrupted=null,parkedDraft=null;
-let sound=localStorage.getItem('bp-sound')==='yes',ctx,seenRev=-1,promptedStep=null;
+const mixer=new TableAudio(localStorage);
+let audioFrame=null,promptedStep=null;
 const btn=(id,body,cls='',extra='')=>'<button type="button" data-do="'+id+'" class="'+cls+'" '+extra+'>'+body+'</button>';
 const smallButton=(id,symbol,label)=>btn(id,icon(symbol), 'icon-btn','aria-label="'+esc(label)+'" title="'+esc(label)+'"');
 const conf=(heading,body,ok,run)=>open({kind:'confirm',heading,body,ok,run});
@@ -29,7 +31,29 @@ const you=()=>game?.snapshot?.players.find(p=>p.id===game.id);
 const pName=id=>game?.snapshot?.players.find(p=>p.id===id)?.name||'';
 const state=()=>game?.snapshot;
 const inviteUrl=()=>{const u=new URL(window.BLOCK_PARTY_INVITE||location.href);u.search='';u.hash='';u.searchParams.set('room',game.code);return u.href;};
-function tune(){if(!sound)return;try{ctx??=new AudioContext();ctx.resume();const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.setValueAtTime(440,ctx.currentTime);o.frequency.exponentialRampToValueAtTime(610,ctx.currentTime+.08);g.gain.setValueAtTime(.035,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.13);o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+.14);}catch{}}
+// Unlock Web Audio on the first real interaction, including on a restored seat.
+function unlockAudio(e){if(e.isTrusted&&(!mixer.ctx||mixer.playing&&mixer.ctx.state!=='running'))mixer.unlock();}
+document.addEventListener('click',unlockAudio,true);
+document.addEventListener('keydown',unlockAudio,true);
+document.addEventListener('visibilitychange',()=>mixer.setVisible(!document.hidden));
+window.addEventListener('pagehide',()=>mixer.setVisible(false));
+window.addEventListener('pageshow',()=>mixer.setVisible(!document.hidden));
+mixer.setVisible(!document.hidden);
+
+function observeAudio(s,needsPrompt){
+ const prev=audioFrame,match=s.activity?.match??0,live=!game.lost;
+ audioFrame={match,rev:s.rev,round:s.round,phase:s.phase,turn:s.turn,live};
+ mixer.scene(live&&s.phase==='play',tableTension(s));
+ if(!live||s.phase==='lobby')return;
+ const opening=(!prev?dealOnEntry:prev.live&&(prev.phase==='lobby'||prev.match!==match))&&s.phase==='play'&&s.round===1&&s.activity?.count===0;
+ const next=prev?.live&&prev.match===match&&s.rev===prev.rev+1;
+ if(!opening&&!next)return;
+ const row=s.activity?.recent?.at(-1);
+ const events=opening?openingDeal(s):(s.events?.length||row?.id===s.rev)?latestEffects(s):[];
+ if(next&&row?.id===s.rev&&(row.kind==='pass'||row.kind==='end'&&!events.length))events.unshift(row);
+ mixer.cue(events,{prompt:!!needsPrompt,turn:s.phase==='play'&&s.turn===game.id&&(opening||prev.round!==s.round||prev.turn!==s.turn),
+   win:next&&s.phase==='won'&&prev.phase!=='won'?(s.winner===game.id?'won':'lost'):null});
+}
 const errors={
  network:['Connection failed. Check your network and try again.','连接失败，请检查网络后重试。'],'peer-unavailable':['Room not found. Check the code and ask the host to keep the table open.','没找到房间，请核对房间号，并确认房主仍在线。'],
  'unavailable-id':['This room is already open in another tab.','该房间已在另一个标签页打开。'],started:['This game has already started.','牌局已开始，无法加入。'],
@@ -38,7 +62,7 @@ const errors={
 const message=k=>t(...(errors[k]||errors.network));
 function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('show');clearTimeout(timer);timer=setTimeout(()=>$('#toast').classList.remove('show'),3500);}
 function notice(k){if(game?.closed){game=null;close();render();}toast(message(k));}
-function header(){document.documentElement.lang=lang==='zh'?'zh-CN':'en';top.innerHTML='<div class="wrap top-row"><div class="brand">'+brand+'</div><div class="nav">'+btn('help',icon('book')+'<span>'+t('How to play','玩法指南')+'</span>','nav-btn')+smallButton('sound',sound?'sound':'mute',sound?t('Mute sound','关闭音效'):t('Enable sound','开启音效'))+btn('lang',icon('globe',17)+' '+t('中文','English'),'lang-btn')+'</div></div>';}
+function header(){document.documentElement.lang=lang==='zh'?'zh-CN':'en';top.innerHTML='<div class="wrap top-row"><div class="brand">'+brand+'</div><div class="nav">'+btn('help',icon('book')+'<span>'+t('How to play','玩法指南')+'</span>','nav-btn')+smallButton('sound',mixer.audible?'sound':'mute',t('Sound settings','声音设置'))+btn('lang',icon('globe',17)+' '+t('中文','English'),'lang-btn')+'</div></div>';}
 const refSteps=()=>[
  ['cards','mint',t('Draw your hand','抽取手牌'),t('Start each turn by drawing cards.','每回合开始时，自动补充手牌。')],
  ['bank','sun',t('Make your moves','经营街区'),t('Play deeds, bank cash, or collect rent.','铺地契、存现金，也可以收租。')],
@@ -61,15 +85,14 @@ async function enter(mode,restore){
 }
 async function launch(mode,restore,difficulty){
  working=true;err='';const n=restore?.name||name.trim()||t('You','你');if(name.trim())localStorage.setItem('bp-name',name.trim());
- seenRev=-1;promptedStep=null;dealOnEntry=!restore;
+ audioFrame=null;promptedStep=null;dealOnEntry=!restore;
  const table=new Table(()=>{
    if(game!==table)return;
    const s=state(),step=responseStep(s),prompt=responsePrompt(s,you());
    if((modal?.kind==='endTurn'&&modal.rev!==s.rev)||(modal?.step!=null&&modal.step!==step))close();
    if(!prompt||game.lost)promptedStep=null;
    const needsPrompt=prompt&&!game.busy&&!game.lost&&promptedStep!==step;
-   if(needsPrompt||(seenRev!==-1&&seenRev!==s.rev&&s.turn===game.id))tune();
-   seenRev=s.rev;render();
+   observeAudio(s,needsPrompt);render();
    if(needsPrompt){
      promptedStep=step;
      if(modal?.kind!=='reaction'&&modal?.kind!=='payment'){
@@ -172,6 +195,7 @@ function replayLast(){
  const last=latestEffects(s),events=last.length?last:openingDeal(s);
  if(!events.length)return;
  if(reducedMotion()){open({kind:'motion',replay:true});return;}
+ mixer.cue(events);
  const plans=captureFlightOrigins(app,cameras,game.id,events,s);
  for(const camera of Object.values(cameras))camera.replay(events);
  animateEvents(app,cameras,game.id,events,plans,true).catch(()=>{});
@@ -263,7 +287,7 @@ function pendingText(q){
 function render(){
  header();const s=state();document.body.classList.toggle('at-table',!!s&&s.phase!=='lobby');app.className='wrap '+(s?'in-room':'');
  if(s&&s.phase!=='lobby')renderPlay(s);
- else{reading=null;interrupted=null;parkedDraft=null;frameRev=null;frameMatch=null;app.querySelector('.hand')?._pager?.disconnect();for(const camera of Object.values(cameras))camera.dispose();cameras={};opponentFocus={};app.innerHTML=s?lobby(s):home();}
+ else{mixer.scene(false);reading=null;interrupted=null;parkedDraft=null;frameRev=null;frameMatch=null;app.querySelector('.hand')?._pager?.disconnect();for(const camera of Object.values(cameras))camera.dispose();cameras={};opponentFocus={};app.innerHTML=s?lobby(s):home();}
  foot.innerHTML=s?'':'<div class="wrap footer-row"><span>'+icon('cards',17)+' Block Party <b>◆</b> '+t('Property Card Club','地产卡牌俱乐部')+'</span><span>'+t('A table for friends','朋友们的牌桌')+'</span></div>';
  if(s?.phase==='won'){
    const match=s.activity?.match??0;
@@ -278,6 +302,15 @@ function render(){
  if(modal)drawModal();
 }
 const ruleLabels={draw:['Draw per turn','每回合抽牌'],empty:['Draw with empty hand','空手时抽牌'],start:['Opening hand','起手张数'],hand:['Hand limit','回合末手牌上限'],actions:['Actions per turn','每回合行动数'],goal:['Sets to win','获胜所需色组'],bank:['Bank a card','存入银行'],place:['Lay a deed','放置地契'],action:['Action cards','行动牌'],rent:['Rent cards','租金牌'],build:['Buildings','建筑牌'],move:['Change a deed’s color','更换地契色组'],money:['Money','现金牌'],deed:['Deeds','普通地契'],wild:['Flexible deeds','换色地契']};
+function soundSettings(){
+ const music=t('Background music','背景音乐'),effects=t('Card & action sounds','卡牌与行动音效');
+ const controls=[['music',music],['effects',effects]].map(([key,label])=>{
+   const value=Math.round(mixer[key]*100);
+   return '<div class="mix-channel"><label for="mix-'+key+'">'+label+'</label><output for="mix-'+key+'">'+value+'%</output><input id="mix-'+key+'" data-volume="'+key+'" type="range" min="0" max="100" value="'+value+'" aria-valuetext="'+value+'%"'+(mixer.muted?' disabled':'')+'></div>';
+ }).join('');
+ const preview=!mixer.playing&&state()?.phase!=='won'?btn('audio-preview',icon(mixer.preview?'mute':'sound',16)+t(...(mixer.preview?['Stop preview','停止试听']:['Preview music','试听配乐'])),'secondary',mixer.muted||!mixer.music?'disabled':''):'';
+ return '<div class="mix-panel"><div class="mix-master">'+btn('audio-mute',icon(mixer.muted?'mute':'sound',19)+t('Mute all','全部静音'),'secondary','aria-pressed="'+mixer.muted+'"')+preview+'</div>'+controls+'<p>'+t('The arrangement builds as sets fill up and rivals demand rent or challenge a deal.','成套在即、有人催租或出牌反制时，配乐的节奏层次会逐渐丰富。')+'</p></div>';
+}
 function motionSettings(){
  const description=reducedMotion()?t('Reduced motion is active on this device.','这台设备当前使用精简动效。'):t('Full animation is active on this device.','这台设备当前使用完整动画。');
  return '<fieldset class="motion-choices"><legend>'+t('Table animation','牌桌动效')+'</legend><div>'+[
@@ -299,6 +332,7 @@ function markHand(m){
  next?.animate?.([{transform:'none'},{transform:lifted}],{duration:180,easing:'ease-out'});
 }
 function open(m){
+ if(m.kind!=='sound'&&mixer.preview)mixer.setPreview(false);
  markHand(m);
  if(m.kind==='reaction'||m.kind==='payment')m.step=responseStep(state());
  modal=m;drawModal();
@@ -327,6 +361,7 @@ function dismiss(){
  (result?app.querySelector('[data-do="victory"]'):origin)?.focus({preventScroll:true});
 }
 function close(){
+ if(mixer.preview)mixer.setPreview(false);
  markHand(null);modal=null;
  if(sheet.open&&typeof sheet.close==='function')sheet.close();
  else sheet.removeAttribute('open');
@@ -422,8 +457,9 @@ function drawModal(){
  if(m.kind==='tools'){
    h=t('Table menu','牌桌菜单');
    const item=(k,sym,label)=>btn(k,icon(sym,18)+label,'secondary');
-   body='<div class="tools-grid">'+item('config','adjust',t('Room rules','房规'))+item('rentGuide','blocks',t('Building rent','建筑租金'))+item('counter','book',t('Card tracker','记牌器'))+item('log','clock',t('History','牌局记录'))+item('receipts','bank',t('Receipts','交割明细'))+item('help','book',t('How to play','玩法指南'))+item('lang','globe',t('中文','English'))+item('sound',sound?'sound':'mute',sound?t('Mute sound','关闭音效'):t('Enable sound','开启音效'))+item('leave','exit',t('Leave table','离开牌桌'))+'</div>';
+   body='<div class="tools-grid">'+item('config','adjust',t('Room rules','房规'))+item('rentGuide','blocks',t('Building rent','建筑租金'))+item('counter','book',t('Card tracker','记牌器'))+item('log','clock',t('History','牌局记录'))+item('receipts','bank',t('Receipts','交割明细'))+item('help','book',t('How to play','玩法指南'))+item('lang','globe',t('中文','English'))+item('sound',mixer.audible?'sound':'mute',t('Sound settings','声音设置'))+item('leave','exit',t('Leave table','离开牌桌'))+'</div>';
  }
+ if(m.kind==='sound'){h=t('Sound settings','声音设置');body=soundSettings();}
  if(m.kind==='tools')body+=motionSettings();
  if(m.kind==='motion'){h=t('Replay animation','重播动画');body=motionSettings()+(reducedMotion()?'':btn('play-replay',t('Replay last action','重播上一步'),'primary'));}
  if(m.kind==='bank'){const p=state().players.find(p=>p.id===m.id);if(!p){close();return;}h=esc(p.name)+' · '+t('Bank','银行');body=bankDetails(p);}
@@ -448,7 +484,8 @@ function drawModal(){
  }else{
    markup='<div class="modal-head"><h2 tabindex="-1" id="sheet-title">'+h+'</h2>'+smallButton('cancel','close',t('Close','关闭'))+'</div><div class="modal-body">'+body+'</div>';
  }
- if(['card','seat','group','log','counter','reaction','payment','victory'].includes(m.kind)){
+ if(m.kind==='sound'){replaceMarkup(sheet,markup);}
+ else if(['card','seat','group','log','counter','reaction','payment','victory'].includes(m.kind)){
    const before=sheet.contains(document.activeElement)?document.activeElement:null;
    const restoreDetails=sheet.dataset.printId===String(m.id)&&sheet.querySelector('.print-details')?.open;
    const otherDistricts=sheet.dataset.printId===String(m.id)&&sheet.querySelector('.other-districts')?.open;
@@ -515,7 +552,9 @@ async function doIt(key,command){
  }
  if(key==='resume-card'&&parkedDraft){const draft=parkedDraft;parkedDraft=null;open(draft);renderPlay(state());return;}
  if(key==='lang'){switchLang();if(modal?.kind==='confirm'||modal?.kind==='endTurn')close();render();return;}
- if(key==='sound'){sound=!sound;localStorage.setItem('bp-sound',sound?'yes':'no');tune();header();if(modal?.kind==='tools')drawModal();return;}
+ if(key==='sound'){open({kind:'sound'});return;}
+ if(key==='audio-mute'){mixer.setMuted(!mixer.muted);header();drawModal();sheet.querySelector('[data-do="audio-mute"]')?.focus();return;}
+ if(key==='audio-preview'){mixer.setPreview(!mixer.preview);drawModal();sheet.querySelector('[data-do="audio-preview"]')?.focus();return;}
  if(key==='help'){open({kind:'help'});return;}
  if(key==='cancel'){dismiss();return;}
  if(key==='confirm'){const run=modal.run;close();run();return;}
@@ -547,7 +586,7 @@ async function doIt(key,command){
  if(key==='qr'){const m={kind:'qr'};open(m);try{if(!window.qrcode){qrPromise??=loadScript('qr.min.js').catch(e=>{qrPromise=null;throw e;});await qrPromise;}
    const qr=window.qrcode(0,'M');qr.addData(inviteUrl());qr.make();m.svg=qr.createSvgTag({cellSize:4,margin:16,scalable:true});if(modal===m)drawModal();}catch{close();toast(message('network'));}return;}
  if(key==='start'){game.deal();return;}
- if(key==='leave'){conf(t('Leave the table?','离开牌桌？'),game.host?t('Leaving will close this room for everyone.','房主离开后，这个房间将解散。'):t('You will leave this seat.','你将离开当前座位。'),t('Leave table','离开牌桌'),()=>{game.shutdown();game=null;seenRev=-1;history.replaceState(null,'',location.pathname);render();});return;}
+ if(key==='leave'){conf(t('Leave the table?','离开牌桌？'),game.host?t('Leaving will close this room for everyone.','房主离开后，这个房间将解散。'):t('You will leave this seat.','你将离开当前座位。'),t('Leave table','离开牌桌'),()=>{game.shutdown();game=null;audioFrame=null;history.replaceState(null,'',location.pathname);render();});return;}
  if(key.startsWith('sub-')){open({kind:'difficulty',mode:'cover',seat:key.slice(4)});return;}
  if(key.startsWith('remove-')){const id=key.slice(7);
    conf(t('Remove seat?','移除座位？'),esc(pName(id))+' · '+t('This player will leave the lobby.','这位玩家将离开房间。'),t('Confirm','确认'),()=>game.remove(id));return;}
@@ -613,9 +652,16 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('submit',e=>{if(e.target.id==='entry'){e.preventDefault();enter(tab);}});
 document.addEventListener('input',e=>{const el=e.target;if(el.id==='nick')name=el.value;if(el.id==='code'){code=el.value.replace(/\D/g,'').slice(0,6);el.value=code;}
+ if(el.dataset.volume){
+   mixer.setVolume(el.dataset.volume,el.valueAsNumber/100);
+   const value=el.value+'%';el.previousElementSibling.textContent=value;el.setAttribute('aria-valuetext',value);
+   const preview=sheet.querySelector('[data-do="audio-preview"]');if(preview)preview.disabled=mixer.muted||!mixer.music;
+   sheet._markup=null;header();
+ }
  if(el.hasAttribute('data-public-bank')&&el.checked)modal.draft.publicBank=el.dataset.publicBank==='true';
  if(el.dataset.rule){const [k,v]=el.dataset.rule.split('.');if(v)modal.draft[k][v]=el.checked;else modal.draft[k]=el.valueAsNumber;}
 });
+sheet.addEventListener('change',e=>{if(e.target.dataset.volume==='effects')mixer.cue([{kind:'bank'}]);});
 sheet.addEventListener('keydown',e=>{
  const spread=e.target.closest('.pick-spread');if(!spread)return;
  const buttons=Array.from(spread.querySelectorAll('.pick-card:not(:disabled)')),index=buttons.indexOf(e.target);

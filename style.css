@@ -270,3 +270,14 @@ body:has(.lobby-grid) #footer{display:none}
  .setup-option,.lobby-add-ai {min-height:26px;}
  .room-options {margin-bottom:4px;}
 }
+
+#sheet[data-view="sound"]{width:min(26rem,calc(100% - 24px))}
+.mix-panel{display:grid;gap:1.25rem}
+.mix-master{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.mix-master button[aria-pressed="true"]{background:var(--pine);color:var(--paper)}
+.mix-channel{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.25rem .75rem}
+.mix-channel label{font-weight:700}
+.mix-channel output{color:var(--muted);font-variant-numeric:tabular-nums}
+.mix-channel input[type="range"]{grid-column:1/-1;width:100%;height:30px;margin:0;cursor:pointer;accent-color:var(--green)}
+.mix-channel input:disabled{cursor:default}
+.mix-panel p{font-size:.88rem;line-height:1.5;color:var(--muted);margin:0;border-top:1px solid var(--line);padding-top:.8rem}

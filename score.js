@@ -1,195 +1,243 @@
 import {pieces} from './scorebook.js';
 import {playNote,playBrush} from './ensemble.js';
+import {chamberParts} from './chamber-parts.js';
 
-export const beatSeconds=60/94;
-const sixteenth=beatSeconds/4;
-const programme=[];
-let length=0;
+const tempo={bossa:86,waltz:107,swing:104,ballad:76};
+const programme=[],timeline=[0];
 for(let visit=0;visit<3;visit++){
-  for(const piece of pieces){
-    const end=length+(piece.bars.length+2)*piece.beats*4;
-    programme.push({piece,visit,start:length,end});
-    length=end;
+  for(const [i,piece] of pieces.entries()){
+    const width=piece.beats*4,start=timeline.length-1;
+    const body=piece.bars.length*width,bridge=2*width;
+    const pulse=15/tempo[piece.style],next=15/tempo[pieces[(i+1)%pieces.length].style];
+    for(let k=0;k<body+bridge;k++){
+      const blend=Math.max(0,k-body)/(bridge-1);
+      timeline.push(timeline.at(-1)+pulse+(next-pulse)*blend);
+    }
+    programme.push({piece,visit,start,end:timeline.length-1});
   }
 }
+const steps=timeline.length-1,period=timeline[steps];
 
-// Take turns opening the table, including on short visits when only one tune fits.
+// Score time includes the two-bar accelerando or ritardando between players' grooves.
+export function scoreTime(step){
+  const cycle=Math.floor(step/steps),position=step-cycle*steps,index=Math.floor(position);
+  const fraction=position-index;
+  return cycle*period+timeline[index]+fraction*(timeline[index+1]-timeline[index]);
+}
+export function stepAtOrAfter(time){
+  const cycle=Math.floor(time/period),position=time-cycle*period;
+  let lo=0,hi=steps;
+  while(lo<hi){
+    const mid=(lo+hi)>>>1;
+    if(timeline[mid]<position-1e-8)lo=mid+1;
+    else hi=mid;
+  }
+  return cycle*steps+lo;
+}
 export function openingStep(storage){
   let opening=0;
   try{
     const previous=storage.getItem('bp-score-opener');
-    const index=pieces.findIndex(piece=>piece.style===previous);
-    opening=(index+1)%pieces.length;
+    opening=(pieces.findIndex(piece=>piece.style===previous)+1)%pieces.length;
     storage.setItem('bp-score-opener',pieces[opening].style);
   }catch{}
   return programme[opening].start;
 }
 
-export function scoreBuses(ctx,output){
-  // A dry center with quiet left/right room reflections. All three stems share
-  // the space and the same master fader, including their tails when muted.
-  const room=ctx.createGain();room.connect(output);
-  const wall=ctx.createBiquadFilter();wall.type='lowpass';wall.frequency.value=2450;
-  room.connect(wall);
-  const reflections=ctx.createChannelMerger(2);
-  for(const [channel,seconds] of [.031,.047].entries()){
-    const reflection=ctx.createDelay(.08);reflection.delayTime.value=seconds;
-    const level=ctx.createGain();level.gain.value=channel ? .085 : .11;
-    wall.connect(reflection).connect(level);level.connect(reflections,0,channel);
+// One shared acoustic room: early wall reflections followed by a short, damped
+// stereo tail. A direct signal keeps each instrument present in a mono downmix.
+function roomReturn(ctx,input,output){
+  const rate=ctx.sampleRate,impulse=ctx.createBuffer(2,Math.ceil(.48*rate),rate);
+  const scale=.011*Math.sqrt(44100/rate);
+  for(let ch=0;ch<2;ch++){
+    const x=impulse.getChannelData(ch);
+    let seed=9144+ch*77,wood=0;
+    for(let i=Math.round(.026*rate);i<x.length;i++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      wood+=.34*(seed/2147483648-1-wood);
+      const t=i/rate;
+      x[i]=wood*scale*Math.exp(-12*t)*Math.min(1,(t-.025)*38);
+    }
+    const taps=ch?[.016,.031,.052,.076]:[.011,.038,.047,.069];
+    taps.forEach((t,i)=>{x[Math.round(t*rate)]+=[.092,.063,-.042,.031][i];});
   }
-  reflections.connect(output);
-  function stem(gain){
-    const node=ctx.createGain();node.gain.value=gain;node.connect(room);
-    return node;
-  }
-  return {base:stem(1),motion:stem(0),accent:stem(0)};
+  const verb=ctx.createConvolver();verb.normalize=false;verb.buffer=impulse;
+  const highpass=ctx.createBiquadFilter();highpass.type='highpass';highpass.frequency.value=185;
+  const damping=ctx.createBiquadFilter();damping.type='lowpass';damping.frequency.value=4700;
+  input.connect(highpass).connect(damping).connect(verb).connect(output);
 }
 
-// Each style has its own rhythm section and soloists for the four phrases.
-const players={
-  bossa:{comp:'guitar',leads:['piano','piano','reed','piano'],alternate:'vibes'},
-  waltz:{comp:'piano',leads:['reed','guitar','reed','vibes'],alternate:'piano'},
-  swing:{comp:'piano',leads:['vibes','reed','piano','vibes'],alternate:'guitar'},
-  ballad:{comp:'guitar',leads:['reed','piano','guitar','reed'],alternate:'piano'}
+export function scoreBuses(ctx,output){
+  const stage=ctx.createGain();stage.gain.value=1.12;stage.connect(output);roomReturn(ctx,stage,output);
+  function fader(level){
+    const g=ctx.createGain();g.gain.value=level;g.connect(stage);return g;
+  }
+  const base=fader(1),motion=fader(0),accent=fader(0);
+  // Each desk has its own stereo seat. The sends give the quiet ensemble real
+  // inner voices; the same performance opens out continuously with table tension.
+  function desk(pan,dry,moving=0,high=0){
+    const seat=ctx.createStereoPanner();seat.pan.value=pan;
+    for(const [amount,bus] of [[dry,base],[moving,motion],[high,accent]]){
+      if(!amount)continue;
+      const send=ctx.createGain();send.gain.value=amount;seat.connect(send).connect(bus);
+    }
+    return seat;
+  }
+  return {base,motion,accent,parts:{
+    lead:desk(-.045,.94),chords:desk(-.37,.89,.055),bass:desk(0,.91),
+    cello:desk(.27,.59,.18),answer:desk(.37,.56,.29,.10),
+    drums:desk(.09,.82,.10),walk:desk(0,.10,.75),brushes:desk(-.19,.43,.45,.13),
+    fills:desk(.18,.04,.20,.60)
+  }};
+}
+
+const band={
+  bossa:{comp:'guitar',leads:['piano','flute','piano','guitar'],other:'piano',reply:'flute'},
+  waltz:{comp:'piano',leads:['flute','guitar','reed','piano'],other:'guitar',reply:'guitar'},
+  swing:{comp:'guitar',leads:['reed','piano','guitar','reed'],other:'piano',reply:'guitar'},
+  ballad:{comp:'guitar',leads:['piano','flute','guitar','piano'],other:'flute',reply:'flute'}
 };
 const chordBeats={
   bossa:[[0,6,12],[2,8],[0,7,12],[2,10],[0,6],[3,8,14],[0,6,11],[2,8]],
   waltz:[[4,8],[4],[0,6],[4,9],[4,8],[2,8],[4,8],[4]],
   swing:[[3,10],[6],[0,10],[4,14],[2,8],[6,12],[3,10],[4]],
-  ballad:[[0],[2,10],[0,8],[5],[0,10],[2],[0,8],[0]]
+  ballad:[[1,9],[2],[0,10],[4],[0,9],[2,10],[0,8],[0]]
 };
-const phraseDynamics=[.91,.96,1,.86,.93,1.03,1.06,.90];
-const percussion=new Set(['brush','rim','shaker']);
+const dynamics=[.91,.96,1,.86,.93,1.03,1.06,.90];
+const drums=new Set(['frame','sweep','brush','rim','shaker']);
 const pitchClass=n=>(n%12+12)%12;
-const low=n=>36+pitchClass(n);
 const nearest=(pitch,reference)=>pitch+12*Math.round((reference-pitch)/12);
-
-function secondBass(bar,nextRoot){
+const approach=(current,target)=>target+(current>target?1:-1);
+function secondBass(bar,next){
   const intervals=bar.voicing.map(n=>pitchClass(n-bar.bass));
-  // Keep altered fifths in diminished chords and melodic slash bass lines.
   const interval=[7,6,8,3,4].find(i=>intervals.includes(i))??7;
-  const voice=nearest(bar.bass+interval,(bar.bass+nextRoot)/2);
+  const voice=nearest(bar.bass+interval,(bar.bass+next)/2);
   return voice<32?voice+12:voice;
 }
-function approach(current,target){
-  return target+(current>target?1:-1);
+
+// A pickup swings with the rest of the phrase. The bass anchors the beat, while
+// picked strings, bow and breath retain slightly different onset timing.
+function pocket(style,at,bar,part){
+  const beat=60/tempo[style],sub=at%4;
+  if(style==='swing')return [0,.071,.151,.069][sub]*beat;
+  if(style==='waltz')return (at===4?.022:at===8?.009:0)+(part==='lead'?.010:0);
+  if(style==='bossa')return (sub===2?.009:0)+(bar%2&&part==='chords'?.008:0);
+  return part==='lead'?.019:sub===2?.012:0;
 }
 
 function phraseEvents(entry,barNumber,nextPiece){
-  const {piece,visit}=entry,{bars,style,beats}=piece;
-  const width=beats*4,events=Array.from({length:width},()=>[]);
-  const add=(stem,instrument,pitch,at,hold,velocity,delay=0)=>{
-    let offset=delay;
-    if(style==='swing'&&at%4===2)offset+=.13*beatSeconds;
-    if(style==='waltz'&&at===4)offset+=.018;
-    events[at].push({stem,instrument,pitch,hold:hold*sixteenth,velocity,offset});
+  const {piece,visit}=entry,{bars,style,beats}=piece,width=beats*4;
+  const events=Array.from({length:width},()=>[]);
+  const add=(part,instrument,pitch,at,hold,level,delay=0)=>{
+    events[at].push({part,instrument,pitch,hold,level,delay:delay+pocket(style,at,barNumber,part)});
   };
-  const chord=(instrument,notes,at,hold,level,roll=.011,stem='base')=>{
-    notes.forEach((n,i)=>add(stem,instrument,n,at,hold,level*(i===notes.length-1?1:.85),i*roll));
+  const hit=(part,instrument,at,level)=>add(part,instrument,0,at,1,level);
+  const chord=(instrument,notes,at,hold,level,roll=.014)=>{
+    notes.forEach((n,i)=>add('chords',instrument,n,at,hold,level*(i===notes.length-1?1:.88),i*roll));
   };
-  // Two-bar handoff. Let the ending ring, then use the dominant of the incoming
-  // first chord. The next tune's comping instrument introduces its sound here.
+  const players=band[style];
   if(barNumber>=bars.length){
     const last=bars.at(-1),first=nextPiece.bars[0];
     if(barNumber===bars.length){
-      add('base','bass',last.bass,0,width-3,.64);
-      chord(players[style].comp,last.voicing,0,width*.63,.34,.032);
-      add('base','piano',nearest(last.bass,68),width-4,3,.34,.02);
+      add('bass','bass',last.bass,0,width-3,.66);
+      chord(players.comp,last.voicing,0,width*.65,.37,.031);
+      add('cello','cello',nearest(last.voicing[1],55),2,width-2,.44);
     }else{
-      const dominant=low(first.bass+7);
-      const pivot=[nearest(dominant+10,53),nearest(dominant+4,60),nearest(dominant+14,66)].sort((a,b)=>a-b);
-      add('base','bass',dominant,0,width*.5,.63);
-      chord(players[nextPiece.style].comp,pivot,2,width*.55,.39,.022);
-      add('motion','bass',approach(dominant,first.bass),width-2,1.4,.47);
-      add('base','brush',0,width-3,1,.24);
+      const dom=36+pitchClass(first.bass+7);
+      const pivot=[nearest(dom+10,53),nearest(dom+4,60),nearest(dom+14,66)].sort((a,b)=>a-b);
+      add('bass','bass',dom,0,width*.58,.63);
+      chord(band[nextPiece.style].comp,pivot,2,width*.57,.36,.023);
+      add('cello','cello',pivot[0],0,width-4,.46);
+      add('walk','bass',approach(dom,first.bass),width-2,1.4,.57);
+      hit('brushes','sweep',width-4,.45);
     }
     return events;
   }
 
   const bar=bars[barNumber],next=bars[barNumber+1]||bar;
-  const section=Math.floor(barNumber/8)%4,line=barNumber%8;
-  const band=players[style],closing=line===7;
+  const section=Math.floor(barNumber/8)%4,line=barNumber%8,closing=line===7;
   const variation=visit%2===1||visit===2&&section%2===1;
   const melody=variation&&bar.alternate?bar.alternate:bar.melody;
-  const lead=visit>0&&(section+visit)%3===0?band.alternate:band.leads[section];
-  // Make the returning head familiar while changing the ensemble around it.
-  const comp=lead===band.comp?(band.comp==='piano'?'guitar':'piano'):band.comp;
-  const dynamic=phraseDynamics[line]*(section===2?1.02:1);
-  const leadLevel=lead==='reed' ? .77 : .93;
+  const lead=visit>0&&(section+visit)%3===0?players.other:players.leads[section];
+  const comp=lead===players.comp?(lead==='piano'?'guitar':'piano'):players.comp;
+  const level=dynamics[line]*(section===2?1.02:1),wind=lead==='flute'||lead==='reed';
   for(const [i,[at,midi,hold]] of melody.entries()){
-    const singing=lead==='reed'||lead==='vibes';
-    const articulation=singing?.998:style==='swing'?.88:.96;
-    const touch=(i===0?.91:i===melody.length-1?.86:1)*(at%4===0?1:.94);
-    add('base',lead,midi,at,hold*articulation,leadLevel*dynamic*touch,.012+(singing?.009:0));
+    const detached=style==='swing'&&hold<=3;
+    const touch=(i===0?.95:i===melody.length-1?.85:1)*(at%4===0?1:.94);
+    add('lead',lead,midi,at,hold*(detached?.83:wind?.99:.94),level*touch*(wind?.76:.94),.010);
   }
 
-  const rhythmIndex=(line+(section===2?2:0)+(visit===1&&section!==0?4:0))%8;
-  const beatsToPlay=chordBeats[style][closing?7:rhythmIndex];
-  for(const [i,at] of beatsToPlay.entries()){
-    let voicing=bar.voicing;
-    // Shell voicings and the occasional single upper answer clear the lead's space.
-    if(i>0&&voicing.length>2)voicing=[voicing[0],voicing.at(-1)];
-    const hold=style==='ballad'?(i?4:7):style==='bossa'?(i?2.4:3.4):style==='waltz'?3.4:2.2;
-    chord(comp,voicing,at,hold,(i?.34:.42)*dynamic,style==='ballad'?.037:.010);
+  const parts=chamberParts(style,barNumber,visit);
+  for(const [at,midi,hold,touch] of parts.cello)add('cello','cello',midi,at,hold,touch*.74*level,.012);
+  const reply=lead===players.reply?(lead==='flute'?'guitar':'flute'):players.reply;
+  for(const [at,midi,hold,touch] of parts.answer){
+    add('answer',reply,midi,at,hold,touch*level*(reply==='flute'?.89:1.07),.021);
+  }
+
+  const rhythm=(line+(section===2?2:0)+(visit===1&&section!==0?4:0))%8;
+  const positions=chordBeats[style][closing?7:rhythm];
+  for(const [i,at] of positions.entries()){
+    const v=bar.voicing;
+    if(style==='ballad'){
+      // Thumb, inner notes, treble: let the strings resonate across each other.
+      const room=(positions[i+1]??width)-at;
+      const picking=i?[1,v.length-1]:[0,1,v.length-1];
+      const spacing=room>=7?2:1;
+      picking.forEach((n,j)=>add('chords',comp,v[n],at+j*spacing,Math.min(7,room-j*spacing+.8),(.48-j*.023)*level,.010));
+    }else if(style==='bossa'&&i===0&&at===0){
+      add('chords',comp,v[0],at,4.6,.47*level);
+      chord(comp,v.slice(1),at+1,3.0,.45*level,.009);
+    }else{
+      const notes=i?[v[1],v.at(-1)]:v;
+      const hold=style==='waltz'?(i?2.8:3.6):style==='swing'?2.6:i?2.1:3.45;
+      chord(comp,notes,at,hold,(i?.36:.43)*level,style==='waltz'?.021:.011);
+    }
   }
 
   const root=bar.bass,other=secondBass(bar,next.bass),pickup=approach(other,next.bass);
-  const bass=(at,pitch,hold,touch,stem='base')=>add(stem,'bass',pitch,at,hold,touch*dynamic);
+  const bass=(at,pitch,hold,touch,part='bass')=>add(part,'bass',pitch,at,hold,touch*level);
   if(style==='bossa'){
-    bass(0,root,5.9,.91);
-    if(!closing)bass(line%3===2?7:8,other,4.8,.78);
-    if(line%4===1||line===6)bass(14,pickup,1.45,.60,'motion');
+    bass(0,root,6.15,.92);
+    if(!closing)bass(line%3===2?7:8,other,5.0,.78);
+    if(line%4===1||line===6)bass(14,pickup,1.45,.65,'walk');
+    hit('drums','frame',0,.48);
     if(!closing){
-      add('base','shaker',0,6,1,.31);
-      add('motion','rim',0,line%2?6:12,1,.51);
-      for(const at of [2,10,14])add('accent','shaker',0,at,1,at===10?.55:.41);
+      const accents=line%2?[2,8,14]:[0,6,12];
+      for(const at of accents)hit('brushes','shaker',at,at===6||at===8?.60:.42);
+      hit('drums','rim',line%2?10:6,.40);
+      if(line===3||line===6)hit('fills','sweep',12,.52);
     }
   }else if(style==='waltz'){
-    bass(0,root,closing?8:5.3,.89);
-    if(line%2===0)bass(8,other,2.7,.64);
-    else if(!closing)bass(8,pickup,2.5,.56,'motion');
+    bass(0,root,closing?8:6.3,.85);
+    if(line%2===0)bass(8,other,2.7,.63);
+    else if(!closing)bass(8,pickup,2.5,.56,'walk');
     if(!closing){
-      add('motion','brush',0,4,1,.50);
-      add('accent','brush',0,8,1,.56);
+      hit('drums','sweep',4,.46);
+      if(line%2===0)hit('brushes','brush',8,.54);
+      if(line===5||line===6)hit('fills','frame',0,.46);
     }
   }else if(style==='swing'){
-    bass(0,root,3.6,.92);
-    bass(8,other,closing?5.1:3.4,.83);
+    bass(0,root,3.7,.91);bass(8,other,closing?5.0:3.55,.82);
     if(!closing){
-      bass(4,nearest(bar.voicing[0],root+3),3.3,.67,line>=4?'base':'motion');
-      bass(12,pickup,3.35,.70,'motion');
-      add('base','brush',0,4,1,.34);
-      add('motion','brush',0,12,1,.62);
-      if(line%2===0)add('accent','rim',0,10,1,.47);
-      add('accent','shaker',0,14,1,.45);
+      bass(4,nearest(bar.voicing[0],root+3),3.4,.67,line>=4?'bass':'walk');
+      bass(12,pickup,3.5,.71,'walk');
+      hit('drums','sweep',line%2?4:0,.48);
+      hit('brushes','brush',4,.54);hit('drums','brush',12,.53);
+      if(line%4===1||line===6)hit('fills','rim',14,.51);
     }
   }else{
-    bass(0,root,closing?12:9.6,.88);
-    if(line===2||line===6)bass(10,other,4.7,.66);
-    if(line===3||line===6)add('base','brush',0,12,1,.28);
-    if(!closing)add('motion','brush',0,8,1,.48);
-    if(line%2===1&&!closing)bass(14,pickup,1.6,.55,'accent');
-  }
-
-  // Answer a phrase when the soloist leaves the end of the bar open.
-  const release=melody.reduce((end,[at,,hold])=>Math.max(end,at+hold),0);
-  if(release<=width-4&&(line%2===1||section===2)){
-    const answer=lead==='vibes'?'piano':'vibes';
-    const top=bar.voicing.at(-1);
-    add(closing?'base':'motion',answer,nearest(top,70),width-4,2.4,closing?.47:.55);
-    if(!closing)add('accent',answer,nearest(next.voicing.at(-1),70),width-2,1.6,.49);
-  }
-  if(!closing&&line%2===0){
-    const at=style==='waltz'?6:style==='ballad'?10:14;
-    const note=bar.voicing[1];
-    add('accent',comp,nearest(note,65),at,style==='ballad'?4:1.9,.48,.021);
+    bass(0,root,closing?13:10.3,.80);
+    if(line===2||line===6)bass(10,other,4.8,.63);
+    if(line===1||line===4)hit('drums','frame',0,.39);
+    if(!closing)hit('brushes','sweep',8,.48);
+    if(line===3||line===6)bass(14,pickup,1.6,.53,'walk');
   }
   return events;
 }
 
 let cachedStart=-1,cachedEvents;
 export function scheduleScoreStep(ctx,buses,step,time){
-  const at=step%length;
+  const at=step%steps;
   const index=programme.findIndex(item=>at<item.end);
   const entry=programme[index],width=entry.piece.beats*4;
   const relative=at-entry.start,pulse=relative%width,start=at-pulse;
@@ -197,9 +245,10 @@ export function scheduleScoreStep(ctx,buses,step,time){
     cachedEvents=phraseEvents(entry,Math.floor(relative/width),programme[(index+1)%programme.length].piece);
     cachedStart=start;
   }
-  for(const event of cachedEvents[pulse]){
-    const {stem,instrument,pitch,hold,velocity,offset}=event;
-    if(percussion.has(instrument))playBrush(ctx,buses[stem],time+offset,velocity,instrument);
-    else playNote(ctx,buses[stem],instrument,pitch,time+offset,hold,velocity);
+  const origin=scoreTime(step);
+  for(const {part,instrument,pitch,hold,level,delay} of cachedEvents[pulse]){
+    const bus=buses.parts[part];
+    if(drums.has(instrument))playBrush(ctx,bus,time+delay,level,instrument);
+    else playNote(ctx,bus,instrument,pitch,time+delay,scoreTime(step+hold)-origin,level);
   }
 }

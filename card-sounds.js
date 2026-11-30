@@ -1,4 +1,5 @@
 import {cards, districts} from './game.js';
+import {playNote} from './ensemble.js';
 
 const textures=new WeakMap(), recent=new WeakMap();
 const hz=note=>440*2**((note-69)/12);
@@ -19,7 +20,7 @@ function paperTexture(ctx){
   return buffer;
 }
 
-// Pitched cues share the score's E-flat palette. Foley stays short so replies remain audible.
+// Short acoustic phrases share the table's instruments; the coin and paper sounds stay distinct.
 function voices(ctx,out){
   function envelope(time,length,level,attack){
     const gain=ctx.createGain();
@@ -60,9 +61,7 @@ function voices(ctx,out){
     tone(time,f*2.68,f*2.67,length*.38,level*.27,'sine',.003);
   }
   function reed(time,note,length,level){
-    const f=hz(note);
-    tone(time,f*.995,f,length,level,'triangle',.023);
-    tone(time,f*2,f*2,length*.7,level*.17,'sine',.013);
+    playNote(ctx,out,'reed',note,time,length,level*5.9);
   }
   return {tone,brush,knock,ring,reed};
 }
@@ -190,6 +189,7 @@ export function playCardSounds(ctx,destination,events=[],time,{prompt=false,turn
     v.reed(at,75,.235,.14);v.reed(at+.135,77,.33,.14);
   }else if(turn){
     const at=t+(action ? .30 : autoDraw ? .14 : 0);
-    v.ring(at,70,.25,.10);v.ring(at+.115,75,.32,.095);
+    playNote(ctx,destination,'piano',70,at,.21,.69);
+    playNote(ctx,destination,'piano',75,at+.115,.30,.65);
   }
 }

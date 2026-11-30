@@ -1,5 +1,5 @@
 import {districts,groupsForGoal} from './game.js';
-import {beatSeconds,openingStep,scoreBuses,scheduleScoreStep} from './score.js';
+import {scoreTime,stepAtOrAfter,openingStep,scoreBuses,scheduleScoreStep} from './score.js';
 import {playCardSounds} from './card-sounds.js';
 
 export function tableTension(s){
@@ -61,7 +61,8 @@ export class TableAudio{
         const ctx=new Audio();
         const gain=(output,level)=>{const g=ctx.createGain();g.gain.value=level;g.connect(output);return g;};
         this.musicOut=gain(ctx.destination,0);this.effectsOut=gain(ctx.destination,0);
-        this.buses=scoreBuses(ctx,this.musicOut);
+        this.promptFader=gain(this.musicOut,1);
+        this.buses=scoreBuses(ctx,this.promptFader);
         this.ctx=ctx;
         ctx.onstatechange=()=>this.sync();
         this.mixLayers();
@@ -78,7 +79,8 @@ export class TableAudio{
     if(!this.ctx)return;
     const now=this.ctx.currentTime,from=rampValue(this.intensity,now),to=this.target;
     if(this.intensity.to===to)return;
-    const duration=Math.max(beatSeconds*4,Math.abs(to-from)*(to>from?14:18));
+    const step=this.step??0;
+    const duration=Math.max(scoreTime(step+16)-scoreTime(step),Math.abs(to-from)*(to>from?14:18));
     const end=now+duration;
     this.intensity={start:now,end,from,to};
     const motion=this.buses.motion.gain,high=this.buses.accent.gain;
@@ -123,15 +125,17 @@ export class TableAudio{
   tick(){
     if(this.ctx.state!=='running')return;
     this.step??=openingStep(this.storage);
-    const now=this.ctx.currentTime,interval=beatSeconds/4;
+    const now=this.ctx.currentTime;
     // If the UI stalls, skip missed subdivisions on the existing musical grid.
     if(this.next<now){
-      const skipped=Math.ceil((now-this.next)/interval);
-      this.step+=skipped;this.next+=skipped*interval;
+      const origin=scoreTime(this.step);
+      this.step=stepAtOrAfter(origin+now-this.next);
+      this.next+=scoreTime(this.step)-origin;
     }
     while(this.next<now+.22){
-      scheduleScoreStep(this.ctx,this.buses,this.step++,this.next);
-      this.next+=interval;
+      scheduleScoreStep(this.ctx,this.buses,this.step,this.next);
+      this.next+=scoreTime(this.step+1)-scoreTime(this.step);
+      this.step++;
     }
   }
   stopClock(){
@@ -179,6 +183,14 @@ export class TableAudio{
     if(!this.cueBus){
       this.cueBus=this.ctx.createGain();this.cueBus.connect(this.effectsOut);
     }
-    playCardSounds(this.ctx,this.cueBus,events,this.ctx.currentTime+.025,options);
+    const now=this.ctx.currentTime;
+    if(options.prompt&&now>=(this.promptUntil??0)){
+      // Leave a little room for the local response cue without moving any musical beat.
+      const bed=this.promptFader.gain;
+      bed.setValueAtTime(1,now);bed.linearRampToValueAtTime(.80,now+.045);
+      bed.setValueAtTime(.80,now+.32);bed.linearRampToValueAtTime(1,now+.79);
+      this.promptUntil=now+.79;
+    }
+    playCardSounds(this.ctx,this.cueBus,events,now+.025,options);
   }
 }
